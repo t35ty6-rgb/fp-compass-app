@@ -653,3 +653,28 @@ html.fps-on body .shell, html.fps-on body #mbFab, html.fps-on body #mbPanel { di
   :is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-g { font-size: 16px; }
   :is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-grid { grid-template-columns: 1fr; }
 }
+
+/* 2026-11-29 お客様の「やること」（面談ごと） */
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g { margin-top: 14px; border: 1px solid var(--fps-line); border-radius: 16px; background: var(--fps-surface); padding: 16px 20px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g.is-new { border-color: #F6CFC5; background: linear-gradient(180deg, #FFF3EF, var(--fps-surface) 80px); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g header, :is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g summary { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g summary { cursor: pointer; list-style: none; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g summary::-webkit-details-marker { display: none; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g summary::after { content: "›"; margin-left: auto; font-size: 20px; color: var(--fps-sub); transition: transform .15s; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g[open] summary::after { transform: rotate(90deg); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-day { flex: none; font-size: 13px; font-weight: 700; color: var(--fps-red-text); background: #FDE4DD; border-radius: 999px; padding: 2px 10px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g:not(.is-new) .fps-todo-day { color: var(--fps-sub); background: var(--fps-soft); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-t { flex: 1 1 0; min-width: 0; font-size: 16px; font-weight: 800; line-height: 1.45; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-go { flex: none; font-size: 14px; font-weight: 700; color: var(--fps-red-text); cursor: pointer; padding: 10px 4px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-list { list-style: none; margin: 8px 0 0; padding: 0; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-list li { display: flex; gap: 12px; align-items: flex-start; padding: 11px 0; border-top: 1px dashed var(--fps-line); font-size: 15px; line-height: 1.7; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-list li:first-child { border-top: none; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-list li > i { flex: none; width: 24px; height: 24px; margin-top: 1px; border-radius: 50%; background: var(--fps-red); color: #fff; font-style: normal; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g:not(.is-new) .fps-todo-list li > i { background: var(--fps-soft); color: var(--fps-sub); border: 1px solid var(--fps-line); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-list .v { flex: 1; min-width: 0; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-foot { display: flex; justify-content: flex-end; }
+@media (max-width: 760px) {
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g { padding: 12px 14px; }
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g header, :is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g summary { gap: 8px; }
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-t { font-size: 15px; }
+}

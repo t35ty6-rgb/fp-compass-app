@@ -1259,6 +1259,59 @@
     return head + '<ol class="fps-tl">' + out + '</ol>';
   }
 
+  /* ---------- やること（面談ごと） ---------- */
+  //   最近 3 回の面談の宿題。1枚の要点があれば、その短い「次にやること」（だれ・期限）を使う。
+  //   同じ宿題は新しい面談の分だけ残す
+  function todoGroups(c) {
+    var seen = {}, groups = [];
+    minutesOf(c).slice(0, 3).forEach(function (r) {
+      var op = opGet(r), items;
+      if (op && asArray(op.todos).length) {
+        items = asArray(op.todos).map(function (t) { return { what: String(t.what || ''), who: t.who || '', due: t.due || '' }; });
+      } else if (asArray(r.tasks).length) {
+        items = asArray(r.tasks).map(function (t) {
+          if (typeof t === 'string') return { what: t, who: '', due: '' };
+          var dd = String(t.dueDate || '').match(/^\d{4}-(\d{2})-(\d{2})$/);
+          return { what: String(t.task || t.title || ''), who: '', due: dd ? (+dd[1]) + '/' + (+dd[2]) + 'まで' : '' };
+        });
+      } else {
+        items = mTasks(r).map(function (t) { return { what: t, who: '', due: '' }; });
+      }
+      items = items.filter(function (x) { var k = normLine(x.what); if (!k || seen[k]) return false; seen[k] = 1; return true; });
+      if (items.length) groups.push({ r: r, op: op, items: items });
+    });
+    return groups;
+  }
+  var todoWait = {};
+  function todoHtml(c) {
+    // まだ要点の無い面談は裏で作る（できたら描き直す）
+    var redraw = function () { if (st.view === 'customer' && st.tab === 'todo' && !$('.fps-modal-bg')) render(); };
+    minutesOf(c).slice(0, 3).forEach(function (r) {
+      var sg = opSig(r);
+      var pr = opBusy[sg] || (!opGet(r) && !opFail[sg] && (r.summary || r.transcript_summary) ? ensureOnePager(r, c) : null);
+      if (pr && !todoWait[sg]) { todoWait[sg] = 1; pr.then(redraw, redraw).then(function () { delete todoWait[sg]; }); }
+    });
+    var groups = todoGroups(c);
+    if (!groups.length) return '<div class="fps-empty" data-face="idea">次にやることは、議事録ができると自動で出ます。</div>';
+    var item = function (x, i) {
+      return '<li><i class="num">' + (i + 1) + '</i><span class="v">' +
+        (x.who ? '<b class="fps-op-who' + (x.who === 'FP' ? ' is-fp' : '') + '">' + esc(x.who) + '</b>' : '') + esc(x.what) +
+        (x.due ? '<small class="fps-op-due">期限：' + esc(x.due) + '</small>' : '') + '</span></li>';
+    };
+    var head = function (g) {
+      var d = mTime(g.r);
+      return '<span class="fps-todo-day num">' + esc(d ? fmtDay(d) : '') + '</span><b class="fps-todo-t">' + esc((g.op && g.op.title) || mTitle(g.r)) + '</b>';
+    };
+    var link = function (g) { return '<a class="fps-todo-go" data-open-minute="' + esc(fsId(c)) + '" data-mid="' + esc(mKey(g.r)) + '">議事録 ›</a>'; };
+    var busy = minutesOf(c).slice(0, 3).some(function (r) { return !!opBusy[opSig(r)]; });
+    return banner('fight', '次にやること', '最近の面談で決まった宿題です。新しい面談の分が上です。' + (busy ? '（いま、短くまとめ直しています…）' : '')) +
+      groups.map(function (g, gi) {
+        if (!gi) return '<section class="fps-todo-g is-new"><header>' + head(g) + link(g) + '</header><ol class="fps-todo-list">' + g.items.map(item).join('') + '</ol></section>';
+        return '<details class="fps-todo-g"><summary>' + head(g) + '<span class="fps-chip plain num">' + g.items.length + '件</span></summary>' +
+          '<ol class="fps-todo-list">' + g.items.map(item).join('') + '</ol><div class="fps-todo-foot">' + link(g) + '</div></details>';
+      }).join('');
+  }
+
   function viewCustomer() {
     var c = findClient(st.cid);
     if (!c) return '<div class="fps-wrap"><div class="fps-panel fps-empty">このお客様が見つかりませんでした。<br><a data-go="customers">お客様の一覧にもどる</a></div></div>';
@@ -1270,7 +1323,7 @@
     if (!isPhone() && st.tab === 'hub') st.tab = 'minutes';
     if (TABS.indexOf(st.tab) < 0) st.tab = isPhone() ? 'hub' : 'minutes';
     var mins = minutesOf(c), last = mins[0] ? mTime(mins[0]) : toDate(c.lastContact), next = nextSlotOf(c);
-    var todos = []; mins.slice(0, 3).forEach(function (r) { mTasks(r).forEach(function (t) { todos.push({ t: t, at: mTime(r) }); }); });
+    var todos = []; todoGroups(c).forEach(function (g) { g.items.forEach(function (x) { todos.push(x); }); });
     var fam = Array.isArray(c.family) ? c.family.map(function (f) { if (typeof f === 'string') return f; var a = ageOf(f.birth); return [relName(f), f.name || '', a != null ? a + '歳' : (f.age ? f.age + '歳' : '')].filter(Boolean).join(' '); }).filter(Boolean).join('・') : '';
     var kv = [['ふりがな', c.kana], ['生年月日', c.birth], ['ご家族', fam], ['お仕事', c.occupation], ['前回の面談', last ? fmtDay(last) + (mins[0] ? '　' + mGist(mins[0], 40) : '') : ''], ['メモ', c.note]]
       .filter(function (x) { return String(x[1] || '').trim(); })
@@ -1279,8 +1332,7 @@
 
     var body;
     if (st.tab === 'todo') {
-      body = todos.length ? banner('fight', '次にやること', '最近の面談で決まった宿題です。議事録ができると自動で入ります。') + '<div class="fps-sec2 k-next bare" style="margin-top:6px"><div class="fps-sec-body">' + todos.map(function (x, i) { return '<div class="fps-item"><i class="num">' + (i + 1) + '</i><span class="v">' + esc(x.t) + '<span class="fps-sub" style="display:block;font-size:12px">' + esc(fmtDay(x.at)) + ' の面談から</span></span></div>'; }).join('') + '</div></div>'
-        : '<div class="fps-empty" data-face="idea">次にやることは、議事録ができると自動で出ます。</div>';
+      body = todoHtml(c);
     } else if (st.tab === 'life') {
       body = lifeHtml(c);
     } else if (st.tab === 'contracts') {
@@ -1766,7 +1818,7 @@
     if (t.closest('#fps-menu-btn')) { menu.classList.toggle('open'); return; }
     if (menu && menu.classList.contains('open') && !t.closest('#fps-menu')) menu.classList.remove('open');
 
-    var el = t.closest('[data-go],[data-open-client],[data-open-minute],[data-act],[data-tab],[data-copy],[data-contract]');
+    var el = t.closest('[data-go],[data-open-client],[data-open-minute],[data-act],[data-tab],[data-copy],[data-contract],[data-report]');
     if (!el) return;
     if (el.dataset.go) { e.preventDefault(); if (el.dataset.go !== 'customers') st.q = ''; return go(el.dataset.go); }
     if (el.dataset.openClient) { e.preventDefault(); st.mq = ''; return go('customer', el.dataset.openClient); }
