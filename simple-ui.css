@@ -640,3 +640,16 @@ html.fps-on body .shell, html.fps-on body #mbFab, html.fps-on body #mbPanel { di
   :is(#fps-root, #fps-modal-root) .fps-mrow.is-rich .fps-mrow-go { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { :is(#fps-root, #fps-modal-root) .fps-mr-note i { animation: none; } }
+
+/* 2026-11-29 議事録の画面の「この面談の要点」（1枚の要点） */
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-g { margin: 0; padding-left: 1.1em; position: relative; font-size: 17px; line-height: 1.75; font-weight: 600; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-g + .fps-op-g { margin-top: 6px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-g::before { content: ""; position: absolute; left: 0; top: .72em; width: 7px; height: 7px; border-radius: 50%; background: var(--fps-red); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-who { display: inline-block; font-size: 12px; font-weight: 700; line-height: 1.6; border-radius: 6px; padding: 0 7px; margin-right: 8px; vertical-align: 1px; color: #1D4A42; background: #DDF0EB; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-who.is-fp { color: #C41D00; background: #FDE4DD; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-due { display: block; font-size: 13px; color: var(--fps-sub); font-weight: 600; margin-top: 1px; }
+@media (max-width: 760px) {
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-g { font-size: 16px; }
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-grid { grid-template-columns: 1fr; }
+}

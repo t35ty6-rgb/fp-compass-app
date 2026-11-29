@@ -428,7 +428,7 @@
   }
 
   /* ---------- 画面の状態 ---------- */
-  var st = { view: 'home', cid: '', mid: '', q: '', mq: '', tab: 'minutes', office: '', showTranscript: false };
+  var st = { view: 'home', cid: '', mid: '', q: '', mq: '', tab: 'minutes', office: '', showTranscript: false, showFull: false };
   var root = null, mounted = false;
 
   function parseHash() {
@@ -446,7 +446,7 @@
   var TABS = ['minutes', 'todo', 'contracts', 'reports', 'life', 'data', 'hub'];
   function applyHash() {
     var p = parseHash() || { view: 'home', cid: '', mid: '' };
-    st.view = p.view; st.cid = p.cid; st.mid = p.mid; st.showTranscript = false;
+    st.view = p.view; st.cid = p.cid; st.mid = p.mid; st.showTranscript = false; st.showFull = false;
     if (st.view === 'customer') st.tab = TABS.indexOf(p.mid) >= 0 ? p.mid : (isPhone() ? 'hub' : 'minutes');
     render();
     if (root) root.scrollTop = 0;
@@ -883,8 +883,89 @@
     }, 'read');
   }
 
-  /* 会社に出す報告文（いまある議事録を、報告の形にならべ直すだけ。新しく文を作りはしない） */
+  /* ---------- 1枚の要点（AI が議事録を A4 1枚ぶんの短い項目にまとめたもの） ---------- */
+  //   サーバー makeMeetingOnePager が作る。同じ中身なら2回目からは AI を呼ばずに返ってくる。
+  //   端末にも覚えておく（議事録の中身が変わったら作り直す）
+  var OP_LS = 'fp-simple-op', opBusy = {}, opFail = {};
+  function opSig(r) {
+    var s = String(r.summary || '') + '|' + String(r.transcript_summary || '') + '|' + mTasks(r).join('/') + '|' + (r.summary || r.transcript_summary ? '' : String(r.transcript || '').length);
+    var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+    return tenantId() + ':' + mKey(r) + ':' + h.toString(36);
+  }
+  function opMap() { try { var m = JSON.parse(localStorage.getItem(OP_LS) || '{}'); return m && typeof m === 'object' ? m : {}; } catch (_) { return {}; } }
+  function opPut(sig, d) {
+    try {
+      var m = opMap(); m[sig] = { d: d, t: Date.now() };
+      var keys = Object.keys(m).sort(function (a, b) { return (m[b].t || 0) - (m[a].t || 0); });
+      keys.slice(80).forEach(function (k) { delete m[k]; });
+      localStorage.setItem(OP_LS, JSON.stringify(m));
+    } catch (_) {}
+  }
+  function opGet(r) {
+    if (!r) return null;
+    var sig = opSig(r);
+    if (r.one_pager && r._opSig === sig) return r.one_pager;
+    var x = opMap()[sig];
+    if (x && x.d) { r.one_pager = x.d; r._opSig = sig; return x.d; }
+    return null;
+  }
+  function ensureOnePager(r, c) {
+    var have = opGet(r); if (have) return Promise.resolve(have);
+    var sig = opSig(r);
+    if (opBusy[sig]) return opBusy[sig];
+    var kc = asArray(r.key_concerns).map(function (x) { return typeof x === 'string' ? x : (x.text || x.title || ''); }).filter(Boolean);
+    var payload = {
+      tenantId: tenantId(), customerId: c ? fsId(c) : '', meetingId: r._fsMeetingDocId || '', zoomMeetingId: r.zoomMeetingId || '',
+      customerName: c ? c.name : (r.customerName || ''),
+      rawSummary: String(r.summary || '').slice(0, 16000), rawGist: String(r.transcript_summary || '').slice(0, 2000),
+      rawTranscript: String(r.transcript || '').slice(0, 40000), rawTasks: mTasks(r).slice(0, 15), rawConcerns: kc.slice(0, 10),
+      rawNext: String(r.next_meeting_suggestion || '').slice(0, 2000)
+    };
+    var pr = api.call('makeMeetingOnePager', payload).then(function (res) {
+      var d = res && res.onePager;
+      if (!d || !(asArray(d.gist).length || asArray(d.decisions).length || asArray(d.todos).length)) throw new Error('要点が空でした');
+      r.one_pager = d; r._opSig = sig; opPut(sig, d); delete opFail[sig];
+      return d;
+    });
+    opBusy[sig] = pr;
+    pr.then(function () { delete opBusy[sig]; }, function () { delete opBusy[sig]; opFail[sig] = 1; });
+    return pr;
+  }
+  // まとめが無ければ作ってから fn。途中で閉じられたら何もしない。AI が失敗したら今までの形で fn
+  function withOnePager(r, c, fn) {
+    if (!r || opGet(r)) return fn();
+    var box = modal('<h2>要点を1枚にまとめています…</h2><div class="fps-loading">AIが議事録を読んでいます。20〜40秒ほどかかります</div>', null, null);
+    ensureOnePager(r, c).then(function () {
+      if (document.body.contains(box)) fn();
+    }, function () {
+      if (!document.body.contains(box)) return;
+      toast('要点のまとめに失敗したので、議事録をそのまま並べました', 5000); fn();
+    });
+  }
+  function reportHead(r, c, title) {
+    var d = mTime(r), u = fp().auth && fp().auth.currentUser;
+    var who = c ? c.name : (r.customerName || '');
+    return ['日時：' + (d ? d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日（' + WD[d.getDay()] + '）' + fmtTime(d) + '〜' + (r.zoomDurationMin ? '（' + r.zoomDurationMin + '分）' : '') : ''),
+      'お客様：' + who + ' 様',
+      '方法：' + ({ 'Zoom': 'Zoom', '録音': '対面（録音）', '手入力': '対面' }[mKind(r)] || mKind(r)),
+      '担当：' + ((u && (u.displayName || u.email)) || ''),
+      '件名：' + title];
+  }
+  function opTodo(t) { return '【' + (t.who || 'FP') + '】' + t.what + (t.due ? '（' + t.due + '）' : ''); }
+  function onePagerText(r, c, op) {
+    var sec = function (t, arr) { arr = asArray(arr); return arr.length ? ['', '■ ' + t].concat(arr.map(function (x) { return '・' + x; })) : []; };
+    var dec = asArray(op.decisions);
+    return ['【面談報告】'].concat(reportHead(r, c, op.title || mTitle(r)),
+      sec('要点', op.gist),
+      dec.length ? sec('決まったこと', dec) : ['', '■ 決まったこと', 'この面談で決まったことはありません'],
+      sec('次にやること', asArray(op.todos).map(opTodo)),
+      sec('お客様の状況', op.situation), sec('ご意向', op.wishes), sec('ご提案と理由', op.proposals), sec('気をつけること', op.cautions),
+      op.next ? ['', '■ 次回', op.next] : [], ['', '以上']).join('\n');
+  }
+  /* 会社に出す報告文。1枚の要点があればそれで作る。無ければ、いまある議事録を報告の形にならべ直す */
   function reportText(r, c) {
+    var op0 = opGet(r);
+    if (op0) return onePagerText(r, c, op0);
     var d = mTime(r), u = fp().auth && fp().auth.currentUser, tasks = mTasks(r);
     var kc = asArray(r.key_concerns).map(function (x) { return typeof x === 'string' ? x : (x.text || x.title || ''); }).filter(Boolean);
     var bodyTxt = String(r.summary || r.transcript_summary || '')
@@ -934,7 +1015,12 @@
       var b = ln.match(/^[・\-•●▪]\s*(.+)$/);
       if (kind === 'next') {
         num++;
-        return '<div style="display:flex;gap:.7em;align-items:flex-start;margin:0 0 .55em"><span style="flex:0 0 auto;width:1.7em;height:1.7em;border-radius:50%;background:#F02300;color:#fff;font-weight:700;font-size:.85em;display:flex;align-items:center;justify-content:center">' + num + '</span><span style="flex:1;min-width:0;font-weight:600;line-height:1.6">' + esc(b ? b[1] : ln) + '</span></div>';
+        var tx = b ? b[1] : ln, wm = tx.match(/^【(FP|お客様|両方)】\s*(.+)$/), who = wm ? wm[1] : '', due = '';
+        if (wm) tx = wm[2];
+        var dm = tx.match(/^(.+?)[（(]([^（()）]{1,16})[)）]$/); if (dm) { tx = dm[1]; due = dm[2]; }
+        return '<div style="display:flex;gap:.7em;align-items:flex-start;margin:0 0 .6em"><span style="flex:0 0 auto;width:1.7em;height:1.7em;border-radius:50%;background:#F02300;color:#fff;font-weight:700;font-size:.85em;display:flex;align-items:center;justify-content:center">' + num + '</span><span style="flex:1;min-width:0;line-height:1.6">' +
+          (who ? '<span style="display:inline-block;font-size:.78em;font-weight:700;color:' + (who === 'FP' ? '#C41D00' : '#1D4A42') + ';background:' + (who === 'FP' ? '#FDE4DD' : '#DDF0EB') + ';border-radius:5px;padding:0 .45em;margin-right:.4em;vertical-align:.08em">' + esc(who) + '</span>' : '') +
+          '<b style="font-weight:600">' + esc(tx) + '</b>' + (due ? '<span style="display:block;font-size:.82em;color:#8A7762;margin-top:.05em">期限：' + esc(due) + '</span>' : '') + '</span></div>';
       }
       if (b) return '<div style="display:flex;gap:.55em;align-items:flex-start;margin:0 0 .35em"><span style="flex:0 0 auto;width:.42em;height:.42em;border-radius:50%;background:' + (kind === 'care' ? '#1D4A42' : '#C9B79A') + ';margin-top:.65em"></span><span style="flex:1;min-width:0;line-height:1.65">' + esc(b[1]) + '</span></div>';
       return '<div style="margin:0 0 .4em;line-height:1.7">' + esc(ln) + '</div>';
@@ -950,7 +1036,7 @@
     if (/^要点/.test(t)) return 0;
     if (/決定|決ま|合意|結論/.test(t)) return 1;
     if (/次にやること|やること|宿題|タスク|アクション|対応/.test(t)) return 2;
-    if (/関心|懸念|不安|気にな|悩み/.test(t)) return 3;
+    if (/関心|懸念|不安|気にな|悩み|気をつけ|注意|リスク/.test(t)) return 3;
     if (/次回/.test(t)) return 4;
     if (/現状|状況|家計|資産|保有|家族|収入|契約/.test(t)) return 5;
     return 6;
@@ -984,7 +1070,8 @@
     var out = [];
     secs.forEach(function (x) {
       if (x.rank === 0) {
-        out.push({ t: x.t, lines: [clipText(x.lines.join(''), level < 3 ? 220 : 150)], rank: 0, more: 0 });
+        var gl = x.lines.length > 1 ? x.lines.slice(0, 4).map(function (l) { return clipText(l, level < 3 ? 90 : 64); }) : [clipText(x.lines.join(''), level < 3 ? 220 : 150)];
+        out.push({ t: x.t, lines: gl, rank: 0, more: 0 });
         x.lines.forEach(function (l) { seen[normLine(l)] = 1; });
         return;
       }
@@ -1035,7 +1122,7 @@
       '<div data-body style="padding:26px 38px 0">' +
         '<div style="font-size:1.55em;font-weight:700;line-height:1.4;margin:0 0 .6em">' + esc(clipText(h['件名'] || '面談の記録', 48)) + '</div>' +
         '<div style="display:flex;gap:.7em;margin:0 0 1.1em">' + tile('お客様', h['お客様']) + tile('日時', h['日時']) + tile('方法', h['方法']) + tile('担当', h['担当']) + '</div>' +
-        (gist ? '<section style="background:#EAF5F2;border-left:6px solid #1D4A42;border-radius:0 12px 12px 0;padding:.95em 1.2em;margin:0 0 1.1em"><div style="font-size:.86em;font-weight:700;color:#1D4A42;letter-spacing:.04em;margin-bottom:.35em">要点</div><div style="font-size:1.08em;font-weight:600;line-height:1.75">' + gist.lines.map(esc).join('<br>') + '</div></section>' : '') +
+        (gist ? '<section style="background:#EAF5F2;border-left:6px solid #1D4A42;border-radius:0 12px 12px 0;padding:.95em 1.2em;margin:0 0 1.1em"><div style="font-size:.86em;font-weight:700;color:#1D4A42;letter-spacing:.04em;margin-bottom:.35em">要点</div><div style="font-size:1.08em;font-weight:600;line-height:1.7">' + gist.lines.map(function (l) { var b = String(l).match(/^[・\-•●▪]\s*(.+)$/); return b ? '<div style="display:flex;gap:.5em;margin:0 0 .2em"><span style="flex:none;color:#1D4A42">●</span><span style="flex:1;min-width:0">' + esc(b[1]) + '</span></div>' : '<div>' + esc(l) + '</div>'; }).join('') + '</div></section>' : '') +
         cols +
       '</div>' +
       '<div style="position:absolute;left:38px;right:38px;bottom:20px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #E6DCC8;padding-top:9px;font-size:10.5px;color:#8A7762">' +
@@ -1311,6 +1398,12 @@
     var d = mTime(r), tasks = mTasks(r), kc = asArray(r.key_concerns).map(function (x) { return typeof x === 'string' ? x : (x.text || x.title || ''); }).filter(Boolean);
     var gist = mGist(r, 160);
     var hasT = !!String(r.transcript || '').trim();
+    var op = opGet(r), opS = opSig(r);
+    if (!op && !opFail[opS] && !opBusy[opS] && (r.summary || r.transcript_summary || hasT)) {
+      ensureOnePager(r, c).then(function () { if (st.view === 'minute') render(); }, function () { if (st.view === 'minute') render(); });
+    }
+    var showFull = !op || st.showFull;
+    if (op) tasks = asArray(op.todos).map(function (t) { return t.what; });
     return '<div class="fps-wrap"><div style="font-size:14px;font-weight:700">' +
         (c ? '<a data-open-client="' + esc(fsId(c)) + '">‹ ' + esc(c.name) + ' 様のページ</a>' : '<a data-go="minutes">‹ 議事録の一覧</a>') + '</div>' +
       '<div style="display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start">' +
@@ -1325,15 +1418,17 @@
               '<span><small>やること</small><b class="num">' + tasks.length + '件</b></span></div></header>' +
           '<div class="fps-usebar"><button type="button" class="fps-btn is-main" data-act="report">会社への報告文をつくる</button>' +
             '<button type="button" class="fps-btn" data-act="report-pdf">1枚の報告書（PDF）にする</button></div>' +
-          (gist ? '<section class="fps-gist">' + M('idea', 70, 'corner') + '<p class="fps-eyebrow" style="margin-bottom:8px">ひとことで言うと</p><p>' + esc(gist) + '</p></section>' : '') +
-          '<div id="fps-sum">' + renderSummary(r.summary || r.transcript_summary || '') + '</div>' +
-          ((function () { var body0 = String(r.summary || r.transcript_summary || ''); if (/^#{1,4}\s*.*(関心|懸念|気にな)/m.test(body0)) kc = []; return (kc.length || (r.next_meeting_suggestion && !/^#{1,4}\s*.*次回/m.test(body0))); })() ? renderSummary((kc.length ? '## お客様の関心ごと\n' + kc.map(function (x) { return '- ' + x; }).join('\n') + '\n' : '') + (r.next_meeting_suggestion && !/^#{1,4}\s*.*次回/m.test(String(r.summary || '')) ? '## 次回に向けて\n' + r.next_meeting_suggestion : '')) : '') +
+          (op ? onePagerHtml(op) : (gist ? '<section class="fps-gist">' + M('idea', 70, 'corner') + '<p class="fps-eyebrow" style="margin-bottom:8px">ひとことで言うと</p><p>' + esc(gist) + '</p>' +
+            (opBusy[opS] ? '<p class="fps-sub" style="margin:10px 0 0;font-size:13px">要点を1枚にまとめています…</p>' : '') + '</section>' : '')) +
+          (op ? '<div><button type="button" class="fps-btn is-quiet" data-act="toggle-full">' + (st.showFull ? 'くわしい議事録を閉じる' : 'くわしい議事録を見る') + '</button></div>' : '') +
+          (showFull ? '<div id="fps-sum">' + renderSummary(r.summary || r.transcript_summary || '') + '</div>' : '') +
+          (showFull && (function () { var body0 = String(r.summary || r.transcript_summary || ''); if (/^#{1,4}\s*.*(関心|懸念|気にな)/m.test(body0)) kc = []; return (kc.length || (r.next_meeting_suggestion && !/^#{1,4}\s*.*次回/m.test(body0))); })() ? renderSummary((kc.length ? '## お客様の関心ごと\n' + kc.map(function (x) { return '- ' + x; }).join('\n') + '\n' : '') + (r.next_meeting_suggestion && !/^#{1,4}\s*.*次回/m.test(String(r.summary || '')) ? '## 次回に向けて\n' + r.next_meeting_suggestion : '')) : '') +
           '<div><button type="button" class="fps-btn is-quiet" data-act="toggle-transcript">' + (st.showTranscript ? '話した内容の全文を閉じる' : '話した内容の全文を見る') + '</button>' +
             (st.showTranscript ? '<div class="fps-transcript" style="margin-top:12px">' + (hasT ? esc(r.transcript) : '全文はまだ読み込めていません。少し待ってから、もう一度開いてください。') + '</div>' : '') + '</div>' +
         '</div></article>' +
         '<aside style="flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:16px">' +
-          '<section class="fps-panel" style="padding:20px 22px"><h2 class="fps-h">次にやること' + M('fight', 44, 'h-m') + '</h2>' +
-            (tasks.length ? '<div class="fps-sec2 k-next bare"><div class="fps-sec-body">' + tasks.map(function (t, i) { return '<div class="fps-item"><i class="num">' + (i + 1) + '</i><span class="v">' + esc(t) + '</span></div>'; }).join('') + '</div></div>' : '<div class="fps-empty" data-face="smile" style="padding:16px 0 4px">この面談からの宿題はありません。</div>') + '</section>' +
+          (op ? '' : '<section class="fps-panel" style="padding:20px 22px"><h2 class="fps-h">次にやること' + M('fight', 44, 'h-m') + '</h2>' +
+            (tasks.length ? '<div class="fps-sec2 k-next bare"><div class="fps-sec-body">' + tasks.map(function (t, i) { return '<div class="fps-item"><i class="num">' + (i + 1) + '</i><span class="v">' + esc(t) + '</span></div>'; }).join('') + '</div></div>' : '<div class="fps-empty" data-face="smile" style="padding:16px 0 4px">この面談からの宿題はありません。</div>') + '</section>') +
           '<section class="fps-panel" style="padding:20px 22px;display:flex;flex-direction:column;gap:10px"><h2 class="fps-h">この議事録を使う' + M('laptop', 44, 'h-m') + '</h2>' +
             '<button type="button" class="fps-btn is-main" data-act="report">会社への報告文をつくる</button>' +
             '<button type="button" class="fps-btn" data-act="report-pdf">1枚の報告書（PDF）にする</button>' +
@@ -1341,6 +1436,31 @@
             '<button type="button" class="fps-btn is-quiet" data-act="edit-minute">内容を直す</button>' +
             '<p class="fps-sub" style="margin:0;font-size:13px">報告文は、日時・お客様・要点・次にやることを報告の形にならべたものです。コピーして、メールや社内チャットに貼れます。</p></section>' +
         '</aside></div></div>';
+  }
+
+  // 議事録の画面の上に出す「この面談の要点」
+  function onePagerHtml(op) {
+    var li = function (arr, kind) {
+      return asArray(arr).map(function (x, i) {
+        var mark = kind === 'next' ? '<i class="num">' + (i + 1) + '</i>' : kind === 'done' ? '<i><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>' : '<i></i>';
+        var v = kind === 'next'
+          ? '<span class="v"><b class="fps-op-who' + (x.who === 'FP' ? ' is-fp' : '') + '">' + esc(x.who || 'FP') + '</b>' + esc(x.what) + (x.due ? '<small class="fps-op-due">期限：' + esc(x.due) + '</small>' : '') + '</span>'
+          : '<span class="v">' + esc(x) + '</span>';
+        return '<div class="fps-item">' + mark + v + '</div>';
+      }).join('');
+    };
+    var box = function (kind, title, arr, empty) {
+      if (!asArray(arr).length && !empty) return '';
+      return '<section class="fps-sec2 k-' + kind + '"><h3>' + esc(title) + '<small class="num">' + asArray(arr).length + '</small></h3><div class="fps-sec-body">' +
+        (asArray(arr).length ? li(arr, kind) : '<p class="fps-sub" style="margin:0;font-size:14px">' + esc(empty) + '</p>') + '</div></section>';
+    };
+    var kv = function (k, arr) { return asArray(arr).length ? '<div class="fps-item kv"><span class="k">' + esc(k) + '</span><span class="v">' + asArray(arr).map(esc).join('<br>') + '</span></div>' : ''; };
+    var info = kv('お客様の状況', op.situation) + kv('ご意向', op.wishes) + kv('ご提案と理由', op.proposals) + kv('次回', op.next ? [op.next] : []);
+    return '<section class="fps-gist">' + M('idea', 70, 'corner') + '<p class="fps-eyebrow" style="margin-bottom:8px">この面談の要点</p>' +
+        asArray(op.gist).map(function (g) { return '<p class="fps-op-g">' + esc(g) + '</p>'; }).join('') + '</section>' +
+      '<div class="fps-op-grid">' + box('done', '決まったこと', op.decisions, 'この面談で決まったことはありません') + box('next', '次にやること', op.todos, 'この面談からの宿題はありません') +
+        box('worry', '気をつけること', op.cautions) + '</div>' +
+      (info ? '<section class="fps-sec2 k-info"><h3>お客様のこと</h3><div class="fps-sec-body">' + info + '</div></section>' : '');
   }
 
   var NAVI = {
@@ -1656,7 +1776,7 @@
     if (el.dataset.report) {
       var rc = findClient(st.cid); if (!rc) return null;
       var rid = el.dataset.report;
-      if (rid.indexOf('auto:') === 0) { var mk = rid.slice(5), mr = minutesOf(rc).filter(function (x) { return mKey(x) === mk; })[0]; return mr ? reportModal(mr, rc) : null; }
+      if (rid.indexOf('auto:') === 0) { var mk = rid.slice(5), mr = minutesOf(rc).filter(function (x) { return mKey(x) === mk; })[0]; return mr ? withOnePager(mr, rc, function () { reportModal(mr, rc); }) : null; }
       var rr = (reportsCache[fsId(rc)] || []).filter(function (x) { return x.id === rid; })[0];
       if (!rr) return null;
       var mr2 = rr.minuteKey ? minutesOf(rc).filter(function (x) { return mKey(x) === rr.minuteKey; })[0] : null;
@@ -1671,13 +1791,15 @@
       case 'new-client': return clientForm(null);
       case 'new-contract': return c ? contractForm(c, null) : null;
       case 'manual-minute': return c ? manualMinuteForm(c) : null;
-      case 'report': { var r3 = findMinute(c, st.mid); return r3 ? reportModal(r3, c || clientOfMinute(r3)) : null; }
-      case 'report-pdf': { var r4 = findMinute(c, st.mid); if (!r4) return null; var c4 = c || clientOfMinute(r4), t4 = reportText(r4, c4); saveReport(c4, r4, t4, null); return reportPdf(t4); }
+      case 'report': { var r3 = findMinute(c, st.mid); if (!r3) return null; var c3 = c || clientOfMinute(r3); return withOnePager(r3, c3, function () { reportModal(r3, c3); }); }
+      case 'report-pdf': { var r4 = findMinute(c, st.mid); if (!r4) return null; var c4 = c || clientOfMinute(r4); return withOnePager(r4, c4, function () { var t4 = reportText(r4, c4); saveReport(c4, r4, t4, null); reportPdf(t4); }); }
+      case 'toggle-full': st.showFull = !st.showFull; return render();
       case 'edit-client': return c ? clientForm(c) : null;
       case 'toggle-transcript': st.showTranscript = !st.showTranscript; return render();
       case 'copy-minute': {
         var r = findMinute(c, st.mid); if (!r) return;
-        var tasks = mTasks(r);
+        var tasks = mTasks(r), op1 = opGet(r);
+        if (op1) return copyText(onePagerText(r, c || clientOfMinute(r), op1).replace(/^【面談報告】\n/, '').replace(/\n\n以上$/, '')).then(function (ok) { toast(ok ? '要点をコピーしました' : 'コピーできませんでした'); });
         var text = [mTitle(r) + '（' + fmtDay(mTime(r)) + '）', '', plain(r.summary || r.transcript_summary || ''), tasks.length ? '\n次にやること\n' + tasks.map(function (x) { return '・' + x; }).join('\n') : ''].join('\n').trim();
         return copyText(text).then(function (ok) { toast(ok ? '要点をコピーしました' : 'コピーできませんでした'); });
       }
@@ -1843,5 +1965,5 @@
   setInterval(boot, 1500);
   boot();
 
-  window.FPSimple = { _sheet: { build: buildSheet, html: sheetHtml, parse: parseReport, pdf: reportPdf }, on: function () { setEnabled(true); }, off: function () { setEnabled(false); }, render: render, _api: api, _state: st };
+  window.FPSimple = { _sheet: { build: buildSheet, html: sheetHtml, parse: parseReport, pdf: reportPdf }, _op: { text: onePagerText, html: onePagerHtml, ensure: ensureOnePager, get: opGet, sig: opSig }, on: function () { setEnabled(true); }, off: function () { setEnabled(false); }, render: render, _api: api, _state: st };
 })();
