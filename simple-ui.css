@@ -678,3 +678,27 @@ html.fps-on body .shell, html.fps-on body #mbFab, html.fps-on body #mbPanel { di
   :is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g header, :is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-g summary { gap: 8px; }
   :is(#fps-root, #fps-modal-root, #fps-toast) .fps-todo-t { font-size: 15px; }
 }
+
+/* 2026-11-29 その3: 参加者・人ごとのやること・要点の枠のキャラクター（上のボタンに重ならないよう枠の中に） */
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-gist.has-m { padding-right: 84px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-gist .fps-m.corner-in { position: absolute; right: 14px; top: 12px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-ppl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--fps-line); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-ppl small { font-size: 12px; font-weight: 700; color: var(--fps-sub); margin-right: 2px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-ppl span { font-size: 13px; font-weight: 700; line-height: 1.6; border-radius: 999px; padding: 2px 10px; color: #1D4A42; background: #DDF0EB; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-ppl span.is-fp { color: #C41D00; background: #FDE4DD; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-person { font-size: 13px; font-weight: 800; color: #1D4A42; padding: 10px 0 4px; margin-top: 4px; border-bottom: 1px solid #C5E3DB; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-person.is-fp { color: #C41D00; border-bottom-color: #F6CFC5; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-person:first-child { padding-top: 0; margin-top: 0; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-op-person + .fps-item { border-top: none; }
+@media (max-width: 760px) {
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-gist.has-m { padding-right: 70px; }
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-gist .fps-m.corner-in { width: 46px !important; right: 10px; top: 10px; }
+}
+/* overlap-fix 20261129C */
+@media (max-width: 760px) {
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-stat i { width: auto !important; height: auto !important; }
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-stat i .fps-m { width: 48px !important; height: auto; }
+}
+:is(#fps-root, #fps-modal-root) .fps-mr-top { flex-wrap: wrap; row-gap: 4px; }
+:is(#fps-root, #fps-modal-root) .fps-mr-top em { max-width: 100%; }
+:is(#fps-root, #fps-modal-root) .fps-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }

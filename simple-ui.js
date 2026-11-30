@@ -729,7 +729,7 @@
     }).join('');
     return '<div class="fps-wrap"><div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">' +
         M('smile', 64, 'hello') + '<h1 class="fps-title" style="flex:1;min-width:120px">お客様 <span class="num fps-sub" style="font-size:16px;font-weight:700">' + clients().length + '名</span></h1>' +
-        '<label style="flex:1 1 240px;max-width:360px"><span style="position:absolute;width:1px;height:1px;overflow:hidden">名前でさがす</span>' +
+        '<label style="flex:1 1 240px;max-width:360px"><span class="fps-sr">名前でさがす</span>' +
           '<input id="fps-q" class="fps-input" type="search" placeholder="名前でさがす" value="' + esc(st.q) + '"></label>' +
         '<button type="button" class="fps-btn is-main" data-act="new-client">' + ICON.plus + '新しいお客様</button>' +
       '</div>' +
@@ -780,7 +780,7 @@
     if (!cache[id] && !minutesOf(c).length) return '<div class="fps-loading">報告書を読み込んでいます…</div>';
     var list = reportsOf(c);
     if (!list.length) return '<div class="fps-empty" data-face="laptop">まだ報告書がありません。<br>議事録ができると、ここに会社への報告書が自動でできます。</div>';
-    return banner('laptop', '会社への報告書', '議事録ができると、自動でここに報告書ができます。押すと開いて、直したり、コピーやA4・1枚のPDFにしたりできます。') +
+    return banner('laptop', '会社への報告書', '議事録ができると、自動でここに報告書ができます。押すと開いて、直したり、コピーやPDFにしたりできます。') +
       '<div class="fps-mlist" style="margin-top:6px">' + list.map(function (x) {
         var d = toDate(x.date), m = toDate(x.createdAt);
         return '<button type="button" class="fps-mrow is-rich" data-report="' + esc(x.id) + '">' + dayTile(d) +
@@ -888,7 +888,7 @@
   //   端末にも覚えておく（議事録の中身が変わったら作り直す）
   var OP_LS = 'fp-simple-op', opBusy = {}, opFail = {};
   function opSig(r) {
-    var s = String(r.summary || '') + '|' + String(r.transcript_summary || '') + '|' + mTasks(r).join('/') + '|' + (r.summary || r.transcript_summary ? '' : String(r.transcript || '').length);
+    var s = 'v2|' + String(r.summary || '') + '|' + String(r.transcript_summary || '') + '|' + mTasks(r).join('/') + '|' + (r.summary || r.transcript_summary ? '' : String(r.transcript || '').length);
     var h = 5381; for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
     return tenantId() + ':' + mKey(r) + ':' + h.toString(36);
   }
@@ -917,6 +917,7 @@
     var payload = {
       tenantId: tenantId(), customerId: c ? fsId(c) : '', meetingId: r._fsMeetingDocId || '', zoomMeetingId: r.zoomMeetingId || '',
       customerName: c ? c.name : (r.customerName || ''),
+      fpName: (function () { var u = fp().auth && fp().auth.currentUser; return (u && u.displayName) || ''; })(),
       rawSummary: String(r.summary || '').slice(0, 16000), rawGist: String(r.transcript_summary || '').slice(0, 2000),
       rawTranscript: String(r.transcript || '').slice(0, 40000), rawTasks: mTasks(r).slice(0, 15), rawConcerns: kc.slice(0, 10),
       rawNext: String(r.next_meeting_suggestion || '').slice(0, 2000)
@@ -955,7 +956,8 @@
   function onePagerText(r, c, op) {
     var sec = function (t, arr) { arr = asArray(arr); return arr.length ? ['', '■ ' + t].concat(arr.map(function (x) { return '・' + x; })) : []; };
     var dec = asArray(op.decisions);
-    return ['【面談報告】'].concat(reportHead(r, c, op.title || mTitle(r)),
+    var ppl = asArray(op.participants).map(function (x) { return x && x.name ? String(x.name) : ''; }).filter(Boolean);
+    return ['【面談報告】'].concat(reportHead(r, c, op.title || mTitle(r)), ppl.length > 1 ? ['参加者：' + ppl.join('・')] : [],
       sec('要点', op.gist),
       dec.length ? sec('決まったこと', dec) : ['', '■ 決まったこと', 'この面談で決まったことはありません'],
       sec('次にやること', asArray(op.todos).map(opTodo)),
@@ -989,7 +991,7 @@
   function reportModal(r, c, saved) {
     modal('<h2>会社への報告文</h2><p>' + (saved ? '前につくった報告文です。' : '議事録を報告の形にならべました。') + '足りないところは、ここで直してからコピーできます。' + (c ? 'コピーやPDFにしたものは、' + esc(c.name) + ' 様の「報告書」に残ります。' : '') + '</p>' +
       '<textarea class="fps-input" id="fps-r-text" style="min-height:340px;font-size:14px;line-height:1.8">' + esc(saved ? saved.text : reportText(r, c)) + '</textarea>' +
-      '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-close>とじる</button><button type="button" class="fps-btn" id="fps-r-pdf">1枚の報告書（PDF）にする</button><button type="button" class="fps-btn is-main" id="fps-r-copy">コピーする</button></div>', function (el) {
+      '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-close>とじる</button><button type="button" class="fps-btn" id="fps-r-pdf">報告書（PDF）にする</button><button type="button" class="fps-btn is-main" id="fps-r-copy">コピーする</button></div>', function (el) {
       $('[data-close]', el).addEventListener('click', closeModal);
       $('#fps-r-pdf', el).addEventListener('click', function () { var t = $('#fps-r-text', el).value; saveReport(c, r, t, saved); reportPdf(t); });
       $('#fps-r-copy', el).addEventListener('click', async function () { var t = $('#fps-r-text', el).value; this.textContent = (await copyText(t)) ? 'コピーしました' : 'コピーできませんでした'; saveReport(c, r, t, saved); });
@@ -1004,23 +1006,43 @@
       var t = ln.trim(), m;
       if (/^【.*】$/.test(t) || t === '以上') return;
       if ((m = t.match(/^■\s*(.+)$/))) { cur = { t: m[1].trim(), lines: [] }; secs.push(cur); return; }
-      if (!cur && (m = t.match(/^(日時|お客様|方法|担当|件名)[：:]\s*(.*)$/))) { head[m[1]] = m[2].trim(); return; }
+      if (!cur && (m = t.match(/^(日時|お客様|方法|担当|件名|参加者)[：:]\s*(.*)$/))) { head[m[1]] = m[2].trim(); return; }
       if (cur && t) cur.lines.push(t);
     });
     return { head: head, secs: secs.filter(function (x) { return x.lines.length; }) };
   }
+  // 「・【だれ】やること（期限）」を分ける
+  function nextParts(ln) {
+    var b = String(ln).match(/^[・\-•●▪]\s*(.+)$/), tx = b ? b[1] : String(ln), wm = tx.match(/^【([^】]{1,16})】\s*(.+)$/), who = wm ? wm[1] : '', due = '';
+    if (wm) tx = wm[2];
+    var dm = tx.match(/^(.+?)[（(]([^（()）]{1,16})[)）]$/); if (dm) { tx = dm[1]; due = dm[2]; }
+    return { who: who, tx: tx, due: due };
+  }
+  function isFpWho(w) { return /FP|ＦＰ|担当|プランナー/.test(String(w || '')); }
+  function whoLabel(w) { return !w || /^(未定|不明|だれか)$/.test(w) ? '担当がまだ決まっていないこと' : w + ' がやること'; }
+  // やることが3人以上に分かれる時は、人ごとにならべる（出てきた順）。そうでなければ null
+  function groupNext(lines) {
+    var parts = lines.map(nextParts), whos = [];
+    parts.forEach(function (x) { if (whos.indexOf(x.who) < 0) whos.push(x.who); });
+    if (whos.filter(Boolean).length < 3) return null;
+    var out = [];
+    whos.forEach(function (w) { lines.forEach(function (ln, i) { if (parts[i].who === w) out.push(ln); }); });
+    return out;
+  }
   function sheetSection(sec, kind) {
-    var num = 0;
+    var num = sec.numFrom || 0, lastWho = null;
     var items = sec.lines.map(function (ln) {
       var b = ln.match(/^[・\-•●▪]\s*(.+)$/);
       if (kind === 'next') {
         num++;
-        var tx = b ? b[1] : ln, wm = tx.match(/^【(FP|お客様|両方)】\s*(.+)$/), who = wm ? wm[1] : '', due = '';
-        if (wm) tx = wm[2];
-        var dm = tx.match(/^(.+?)[（(]([^（()）]{1,16})[)）]$/); if (dm) { tx = dm[1]; due = dm[2]; }
-        return '<div style="display:flex;gap:.7em;align-items:flex-start;margin:0 0 .6em"><span style="flex:0 0 auto;width:1.7em;height:1.7em;border-radius:50%;background:#F02300;color:#fff;font-weight:700;font-size:.85em;display:flex;align-items:center;justify-content:center">' + num + '</span><span style="flex:1;min-width:0;line-height:1.6">' +
-          (who ? '<span style="display:inline-block;font-size:.78em;font-weight:700;color:' + (who === 'FP' ? '#C41D00' : '#1D4A42') + ';background:' + (who === 'FP' ? '#FDE4DD' : '#DDF0EB') + ';border-radius:5px;padding:0 .45em;margin-right:.4em;vertical-align:.08em">' + esc(who) + '</span>' : '') +
-          '<b style="font-weight:600">' + esc(tx) + '</b>' + (due ? '<span style="display:block;font-size:.82em;color:#8A7762;margin-top:.05em">期限：' + esc(due) + '</span>' : '') + '</span></div>';
+        var np = nextParts(ln), hd = '', fpw = isFpWho(np.who);
+        if (sec.group && np.who !== lastWho) {
+          hd = '<div style="font-size:.86em;font-weight:700;color:' + (fpw ? '#C41D00' : '#1D4A42') + ';margin:' + (lastWho === null ? '0' : '.7em') + ' 0 .45em;padding:0 0 .25em;border-bottom:1px solid ' + (fpw ? '#F8C9BD' : '#C5E3DB') + '">' + esc(whoLabel(np.who)) + '</div>';
+          lastWho = np.who;
+        }
+        return hd + '<div style="display:flex;gap:.7em;align-items:flex-start;margin:0 0 .6em"><span style="flex:0 0 auto;width:1.7em;height:1.7em;border-radius:50%;background:#F02300;color:#fff;font-weight:700;font-size:.85em;display:flex;align-items:center;justify-content:center">' + num + '</span><span style="flex:1;min-width:0;line-height:1.6">' +
+          (np.who && !sec.group ? '<span style="display:block;font-size:.78em;font-weight:700;line-height:1.4;color:' + (fpw ? '#C41D00' : '#1D4A42') + ';margin:0 0 .1em">' + esc(np.who) + '</span>' : '') +
+          '<span style="display:block;font-weight:600">' + esc(np.tx) + '</span>' + (np.due ? '<span style="display:block;font-size:.82em;color:#8A7762;margin-top:.05em">期限：' + esc(np.due) + '</span>' : '') + '</span></div>';
       }
       if (b) return '<div style="display:flex;gap:.55em;align-items:flex-start;margin:0 0 .35em"><span style="flex:0 0 auto;width:.42em;height:.42em;border-radius:50%;background:' + (kind === 'care' ? '#1D4A42' : '#C9B79A') + ';margin-top:.65em"></span><span style="flex:1;min-width:0;line-height:1.65">' + esc(b[1]) + '</span></div>';
       return '<div style="margin:0 0 .4em;line-height:1.7">' + esc(ln) + '</div>';
@@ -1028,7 +1050,7 @@
     var box = kind === 'next' ? 'background:#FFF4F0;border:1px solid #F8C9BD;' : kind === 'care' ? 'background:#EAF5F2;border:1px solid #C5E3DB;' : kind === 'plan' ? 'background:#F7F1E5;border:1px solid #E6DCC8;' : 'background:#fff;border:1px solid #E6DCC8;';
     var col = kind === 'next' ? '#C41D00' : kind === 'care' ? '#1D4A42' : '#6B5A46';
     return '<section style="' + box + 'border-radius:12px;padding:.95em 1.15em .65em;margin:0 0 .85em">' +
-      '<div style="font-size:.86em;font-weight:700;color:' + col + ';letter-spacing:.04em;margin:0 0 .55em">' + esc(sec.t) + '</div>' + items +
+      '<div style="font-size:.86em;font-weight:700;color:' + col + ';margin:0 0 .55em">' + esc(sec.t) + '</div>' + items +
       (sec.more ? '<div style="font-size:.8em;color:#8A7762;margin:.1em 0 .45em">ほか ' + sec.more + '件（くわしくはハカドルの議事録へ）</div>' : '') + '</section>';
   }
   /* ---- 1枚に収めるための整理 ---- */
@@ -1085,7 +1107,8 @@
       } else {
         kept = [clipText(lines.join(''), L.para)];
       }
-      out.push({ t: x.t, lines: kept, rank: x.rank, more: more });
+      var gk = x.rank === 2 ? groupNext(kept) : null;
+      out.push({ t: x.t, lines: gk || kept, rank: x.rank, more: more, group: !!gk });
     });
     // 入りきらないときは、大事でないまとまりから外す（要点・決まったこと・やることは残す）
     var body = out.filter(function (x) { return x.rank !== 0; });
@@ -1095,11 +1118,39 @@
     }
     return { head: p.head, secs: out };
   }
+  var PAGE_MAX = 2, BAND1 = 74, BAND2 = 46, FOOT = 56;
+  function sheetTile(k, v) { return v ? '<div style="flex:1 1 0;min-width:0;background:#F7F1E5;border-radius:10px;padding:.7em .95em"><div style="font-size:.74em;color:#8A7762;font-weight:700;margin-bottom:.2em">' + k + '</div><div style="font-weight:700;line-height:1.45;overflow-wrap:anywhere">' + esc(clipText(String(v).replace(/（\d+分）$/, ''), 40)) + '</div></div>' : ''; }
+  // 1枚目の上: 件名・お客様などの欄・参加者・要点
+  function sheetIntro(p) {
+    var h = p.head, gist = null;
+    p.secs.forEach(function (x) { if (!gist && x.rank === 0) gist = x; });
+    return '<div style="font-size:1.55em;font-weight:700;line-height:1.4;margin:0 0 .6em">' + esc(clipText(h['件名'] || '面談の記録', 48)) + '</div>' +
+      '<div style="display:flex;gap:.7em;margin:0 0 ' + (h['参加者'] ? '.6em' : '1.1em') + '">' + sheetTile('お客様', h['お客様']) + sheetTile('日時', h['日時']) + sheetTile('方法', h['方法']) + sheetTile('担当', h['担当']) + '</div>' +
+      (h['参加者'] ? '<div style="display:flex;gap:.8em;align-items:baseline;margin:0 0 1.1em;line-height:1.6"><span style="flex:none;font-size:.78em;font-weight:700;color:#8A7762">参加者</span><span style="flex:1;min-width:0;font-weight:600">' + esc(h['参加者']) + '</span></div>' : '') +
+      (gist ? '<section style="background:#EAF5F2;border-left:6px solid #1D4A42;border-radius:0 12px 12px 0;padding:.95em 1.2em;margin:0 0 1.1em"><div style="font-size:.86em;font-weight:700;color:#1D4A42;margin-bottom:.35em">要点</div><div style="font-size:1.08em;font-weight:600;line-height:1.7">' +
+        gist.lines.map(function (l) { var b = String(l).match(/^[・\-•●▪]\s*(.+)$/); return b ? '<div style="display:flex;gap:.5em;margin:0 0 .2em"><span style="flex:none;color:#1D4A42">●</span><span style="flex:1;min-width:0">' + esc(b[1]) + '</span></div>' : '<div>' + esc(l) + '</div>'; }).join('') + '</div></section>' : '');
+  }
+  // 1ページの枠（上の赤い帯・下の「ハカドルで作成」）。2枚目からは帯を細くする
+  function sheetPage(inner, h, no, total, fs) {
+    var now = new Date();
+    var band = no === 1
+      ? '<div style="height:' + BAND1 + 'px;background:#F02300;display:flex;align-items:center;justify-content:space-between;padding:0 38px">' +
+          '<img src="/mascot/logo-white.png" alt="" style="height:42px;width:auto;display:block">' +
+          '<div style="color:#fff;text-align:right"><div style="font-size:21px;font-weight:700;letter-spacing:.14em;line-height:1.2">面談報告書</div><div style="font-size:11px;opacity:.9;margin-top:3px">' + esc(h['日時'] || '') + '</div></div></div>'
+      : '<div style="height:' + BAND2 + 'px;background:#F02300;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 38px;color:#fff">' +
+          '<div style="font-size:15px;font-weight:700;line-height:1.2">面談報告書（つづき）</div><div style="font-size:11px;opacity:.9;text-align:right;line-height:1.4">' + esc(h['お客様'] || '') + '　' + esc(h['日時'] || '') + '</div></div>';
+    return '<div data-sheet style="width:' + SHEET_W + 'px;height:' + SHEET_H + 'px;background:#fff;color:#2B2118;font-family:\'Noto Sans JP\',\'Hiragino Sans\',\'Yu Gothic\',sans-serif;font-size:' + fs + 'px;line-height:1.6;position:relative;overflow:hidden;box-sizing:border-box;text-align:left;letter-spacing:0">' +
+      band + '<div data-body style="padding:' + (no === 1 ? 26 : 20) + 'px 38px 0;display:flow-root">' + inner + '</div>' +
+      '<div style="position:absolute;left:38px;right:38px;bottom:20px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #E6DCC8;padding-top:9px;font-size:10.5px;color:#8A7762;background:#fff">' +
+        '<span style="display:flex;align-items:center;gap:7px"><img src="/mascot/smile.png" alt="" style="height:22px;width:auto">ハカドルで作成</span>' +
+        '<span>' + (total > 1 ? no + ' / ' + total + '　' : '') + '作成日 ' + now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日</span></div>' +
+      '</div>';
+  }
+  // 1枚に収める形（2列）
   function sheetHtml(p, fs) {
-    var h = p.head;
-    var gist = null, side = [], main = [];
+    var side = [], main = [];
     p.secs.forEach(function (x) {
-      if (!gist && x.rank === 0) { gist = x; return; }
+      if (x.rank === 0) return;
       var k = sheetKind(x.t);
       if (k === 'next') { side.unshift({ s: x, k: k }); return; }
       if (k) { side.push({ s: x, k: k }); return; }
@@ -1110,46 +1161,89 @@
     while (side.length > 1 && weight(side) > weight(main) * 1.5) main.push(side.pop());
     while (main.length > 1 && side.length && weight(main) > weight(side) * 2.2) side.push(main.pop());
     if (!main.length) { main = side; side = []; }
-    var tile = function (k, v) { return v ? '<div style="flex:1 1 0;min-width:0;background:#F7F1E5;border-radius:10px;padding:.7em .95em"><div style="font-size:.74em;color:#8A7762;font-weight:700;margin-bottom:.2em">' + k + '</div><div style="font-weight:700;line-height:1.45;overflow-wrap:anywhere">' + esc(clipText(String(v).replace(/（\d+分）$/, ''), 40)) + '</div></div>' : ''; };
-    var now = new Date();
     var cols = side.length
       ? '<div style="display:flex;gap:1.3em;align-items:flex-start"><div style="flex:1.45 1 0;min-width:0">' + main.map(function (x) { return sheetSection(x.s, x.k); }).join('') + '</div><div style="flex:1 1 0;min-width:0">' + side.map(function (x) { return sheetSection(x.s, x.k); }).join('') + '</div></div>'
       : main.map(function (x) { return sheetSection(x.s, x.k); }).join('');
-    return '<div data-sheet style="width:' + SHEET_W + 'px;height:' + SHEET_H + 'px;background:#fff;color:#2B2118;font-family:\'Noto Sans JP\',\'Hiragino Sans\',\'Yu Gothic\',sans-serif;font-size:' + fs + 'px;line-height:1.6;position:relative;overflow:hidden;box-sizing:border-box;text-align:left;letter-spacing:0">' +
-      '<div style="height:74px;background:#F02300;display:flex;align-items:center;justify-content:space-between;padding:0 38px">' +
-        '<img src="/mascot/logo-white.png" alt="" style="height:42px;width:auto;display:block">' +
-        '<div style="color:#fff;text-align:right"><div style="font-size:21px;font-weight:700;letter-spacing:.14em;line-height:1.2">面談報告書</div><div style="font-size:11px;opacity:.9;margin-top:3px">' + esc(h['日時'] || '') + '</div></div></div>' +
-      '<div data-body style="padding:26px 38px 0">' +
-        '<div style="font-size:1.55em;font-weight:700;line-height:1.4;margin:0 0 .6em">' + esc(clipText(h['件名'] || '面談の記録', 48)) + '</div>' +
-        '<div style="display:flex;gap:.7em;margin:0 0 1.1em">' + tile('お客様', h['お客様']) + tile('日時', h['日時']) + tile('方法', h['方法']) + tile('担当', h['担当']) + '</div>' +
-        (gist ? '<section style="background:#EAF5F2;border-left:6px solid #1D4A42;border-radius:0 12px 12px 0;padding:.95em 1.2em;margin:0 0 1.1em"><div style="font-size:.86em;font-weight:700;color:#1D4A42;letter-spacing:.04em;margin-bottom:.35em">要点</div><div style="font-size:1.08em;font-weight:600;line-height:1.7">' + gist.lines.map(function (l) { var b = String(l).match(/^[・\-•●▪]\s*(.+)$/); return b ? '<div style="display:flex;gap:.5em;margin:0 0 .2em"><span style="flex:none;color:#1D4A42">●</span><span style="flex:1;min-width:0">' + esc(b[1]) + '</span></div>' : '<div>' + esc(l) + '</div>'; }).join('') + '</div></section>' : '') +
-        cols +
-      '</div>' +
-      '<div style="position:absolute;left:38px;right:38px;bottom:20px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #E6DCC8;padding-top:9px;font-size:10.5px;color:#8A7762">' +
-        '<span style="display:flex;align-items:center;gap:7px"><img src="/mascot/smile.png" alt="" style="height:22px;width:auto">ハカドルで作成</span>' +
-        '<span>作成日 ' + now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日</span></div>' +
-      '</div>';
+    return sheetPage(sheetIntro(p) + cols, p.head, 1, 1, fs);
   }
-  /* 1枚に収まる文字の大きさをさがして、報告書を組む（画面の外に置く） */
+  // 2枚目へ流す形のための並べ方（削らない。同じ文は1回だけ。やることは人ごと）
+  function flowSecs(p) {
+    var seen = {}, secs = p.secs.map(function (x, i) { return { t: x.t, lines: x.lines.slice(), rank: secRank(x.t), i: i }; });
+    secs.sort(function (a, b) { return a.rank - b.rank || a.i - b.i; });
+    var out = [];
+    secs.forEach(function (x) {
+      if (x.rank === 0) { if (!out.some(function (y) { return y.rank === 0; })) out.push({ t: x.t, lines: x.lines.slice(0, 6), rank: 0 }); x.lines.forEach(function (l) { seen[normLine(l)] = 1; }); return; }
+      var lines = x.lines.filter(function (l) { var k = normLine(l); if (!k || seen[k]) return false; seen[k] = 1; return true; });
+      if (!lines.length) return;
+      var g = x.rank === 2 ? groupNext(lines) : null;
+      out.push({ t: x.t, lines: g || lines, rank: x.rank, group: !!g });
+    });
+    return { head: p.head, secs: out };
+  }
+  // 1列で上から詰めて、ページに分ける。欄が入りきらない時は、行の切れ目で次のページへ（見出しに「つづき」）
+  function flowPages(p, fs, host) {
+    var meas = document.createElement('div');
+    meas.style.cssText = 'position:absolute;left:0;top:0;width:' + SHEET_W + 'px;box-sizing:border-box;padding:0 38px;display:flow-root;font-size:' + fs + 'px;line-height:1.6;letter-spacing:0;font-family:\'Noto Sans JP\',\'Hiragino Sans\',\'Yu Gothic\',sans-serif';
+    host.appendChild(meas);
+    var hOf = function (html) { meas.innerHTML = html; return meas.offsetHeight; };
+    var lim1 = SHEET_H - BAND1 - FOOT - 26, limN = SHEET_H - BAND2 - FOOT - 20;
+    var pages = [[]], used = 0, lim = lim1;
+    var put = function (html, hh) { pages[pages.length - 1].push(html); used += hh; };
+    var next = function () { pages.push([]); used = 0; lim = limN; };
+    var intro = sheetIntro(p); put(intro, hOf(intro));
+    p.secs.forEach(function (sec) {
+      if (sec.rank === 0) return;
+      var kind = sheetKind(sec.t), whole = sheetSection(sec, kind), hw = hOf(whole);
+      if (used + hw <= lim) return put(whole, hw);
+      var lines = sec.lines.slice(), done = 0;
+      while (lines.length) {
+        var k = lines.length, html = '', hh = 0;
+        for (; k >= 1; k--) {
+          html = sheetSection({ t: done ? sec.t + '（つづき）' : sec.t, lines: lines.slice(0, k), rank: sec.rank, group: sec.group, numFrom: done, more: k === lines.length ? sec.more : 0 }, kind);
+          hh = hOf(html);
+          if (used + hh <= lim) break;
+        }
+        var empty = !pages[pages.length - 1].length;
+        // 見出しだけ・1行だけがページの下に残るのは読みにくいので、次のページから始める（ページが空なら必ず入れる）
+        if (!empty && (k < 1 || (k < 2 && lines.length >= 2))) { next(); continue; }
+        if (k < 1) k = 1;
+        put(html, hh); done += k; lines = lines.slice(k);
+        if (lines.length) next();
+      }
+    });
+    meas.remove();
+    return pages.map(function (x) { return x.join(''); });
+  }
+  /* 報告書を組む（画面の外に置く）。1枚（2列）→ 2枚まで（1列・削らない）→ 2枚に収まるよう短く → それでもだめなら削らずにページを足す */
   function buildSheet(text) {
     var host = document.getElementById('fps-sheet-host');
     if (host) host.remove();
     host = document.createElement('div'); host.id = 'fps-sheet-host';
-    host.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + SHEET_W + 'px;height:' + SHEET_H + 'px;pointer-events:none;z-index:-1';
+    host.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + SHEET_W + 'px;pointer-events:none;z-index:-1';
     document.body.appendChild(host);
-    var parsed = parseReport(text), limit = SHEET_H - 74 - 56, cut = false, fs = 13, level = 0, done = false;
-    var fits = function () { var b = host.querySelector('[data-body]'); return b.offsetHeight <= limit; };
-    for (level = 0; level < FIT.length && !done; level++) {
-      var p = condense(parsed, level);
-      // 文字は 13px → 11.5px まで（最後の手前だけ 10.5px）。それより小さくすると読みにくいので、量のほうを減らす
-      for (fs = 13; fs >= (level < 4 ? 11.5 : 10.5); fs -= 0.5) {
-        host.innerHTML = sheetHtml(p, fs);
-        if (fits()) { done = true; break; }
+    var parsed = parseReport(text), fs;
+    var done = function (pages, size, trimmed) {
+      host.innerHTML = pages.map(function (inner, i) { return sheetPage(inner, parsed.head, i + 1, pages.length, size); }).join('');
+      var nodes = [].slice.call(host.children);
+      return { host: host, node: nodes[0], nodes: nodes, pages: nodes.length, fontSize: size, cut: false, trimmed: trimmed };
+    };
+    // 1枚・2列
+    var p0 = condense(parsed, 0);
+    for (fs = 13; fs >= 12; fs -= 0.5) {
+      host.innerHTML = sheetHtml(p0, fs);
+      if (host.querySelector('[data-body]').offsetHeight <= SHEET_H - BAND1 - FOOT) {
+        var n0 = host.firstChild;
+        return { host: host, node: n0, nodes: [n0], pages: 1, fontSize: fs, cut: false, trimmed: p0.secs.some(function (x) { return x.more; }) };
       }
     }
-    level -= 1;
-    if (!done) { fs = 10.5; host.innerHTML = sheetHtml(condense(parsed, level), fs); cut = !fits(); }
-    return { host: host, node: host.firstChild, fontSize: fs, cut: cut, trimmed: level > 0 };
+    // 2枚まで・削らない
+    var full = flowSecs(parsed), pg;
+    for (fs = 13; fs >= 12; fs -= 0.5) { host.innerHTML = ''; pg = flowPages(full, fs, host); if (pg.length <= PAGE_MAX) return done(pg, fs, false); }
+    // 2枚に収まるよう短く
+    for (var level = 1; level < FIT.length; level++) { host.innerHTML = ''; pg = flowPages(condense(parsed, level), 12, host); if (pg.length <= PAGE_MAX) return done(pg, 12, true); }
+    // 削らずにページを足す（重ねない）
+    host.innerHTML = ''; pg = flowPages(full, 12, host);
+    return done(pg, 12, false);
   }
   var scriptCache = {};
   function loadScript(url) {
@@ -1163,7 +1257,7 @@
   async function reportPdf(text) {
     var p = parseReport(text);
     var name = ('面談報告_' + String(p.head['お客様'] || '').replace(/\s*様$/, '') + '_' + String(p.head['日時'] || '').replace(/[（(].*$/, '')).replace(/[\\/:*?"<>|\s]/g, '') + '.pdf';
-    modal('<h2>1枚の報告書をつくっています…</h2><div class="fps-loading">数秒かかります</div>', null, null);
+    modal('<h2>報告書（PDF）をつくっています…</h2><div class="fps-loading">数秒かかります</div>', null, null);
     try {
       await Promise.all([
         window.html2canvas ? null : loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),
@@ -1171,16 +1265,19 @@
       ]);
       try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (_) {}
       var sh = buildSheet(text);
-      await Promise.all([].map.call(sh.node.querySelectorAll('img'), function (im) { return im.complete ? null : new Promise(function (r) { im.onload = im.onerror = r; }); }));
-      var canvas = await window.html2canvas(sh.node, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, width: SHEET_W, height: SHEET_H, windowWidth: SHEET_W });
+      await Promise.all([].map.call(sh.host.querySelectorAll('img'), function (im) { return im.complete ? null : new Promise(function (r) { im.onload = im.onerror = r; }); }));
+      var doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4', compress: true }), shots = [];
+      for (var i = 0; i < sh.nodes.length; i++) {
+        var canvas = await window.html2canvas(sh.nodes[i], { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, width: SHEET_W, height: SHEET_H, windowWidth: SHEET_W });
+        if (i) doc.addPage('a4', 'p');
+        doc.addImage(canvas.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, 595.28, 841.89);
+        shots.push(canvas.toDataURL('image/jpeg', 0.7));
+      }
       sh.host.remove();
-      var doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4', compress: true });
-      doc.addImage(canvas.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, 595.28, 841.89);
       var blob = doc.output('blob');
-      modal('<h2>1枚の報告書ができました</h2>' +
-        (sh.cut ? '<p>内容が多いため、下のほうが入りきっていません。「会社への報告文をつくる」で文章を短くしてから作ると、1枚に収まります。</p>'
-               : '<p>A4・1枚のPDFです。' + (sh.trimmed ? '1枚に収まるように、大事なところを残して短くまとめました。全文はハカドルの議事録にあります。' : '') + '会社へのメールや社内チャットに、そのまま添付できます。</p>') +
-        '<div style="border:1px solid var(--fps-line,#E6DCC8);border-radius:10px;overflow:hidden;background:#fff"><img alt="報告書の見本" src="' + canvas.toDataURL('image/jpeg', 0.7) + '" style="display:block;width:100%;height:auto"></div>' +
+      modal('<h2>報告書（PDF）ができました</h2>' +
+        '<p>A4・' + sh.pages + '枚のPDFです。' + (sh.trimmed ? '2枚に収まるように、大事なところを残して短くまとめました。全文はハカドルの議事録にあります。' : '') + '会社へのメールや社内チャットに、そのまま添付できます。</p>' +
+        '<div style="display:flex;flex-direction:column;gap:10px">' + shots.map(function (src, k) { return '<div style="border:1px solid var(--fps-line,#E6DCC8);border-radius:10px;overflow:hidden;background:#fff"><img alt="報告書の見本 ' + (k + 1) + '枚目" src="' + src + '" style="display:block;width:100%;height:auto"></div>'; }).join('') + '</div>' +
         '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-close>とじる</button><button type="button" class="fps-btn is-main" id="fps-pdf-save">' + ((isPhone() || window.FP_NATIVE) ? '保存・共有する' : 'PDFを保存する') + '</button></div>', function (el) {
         $('[data-close]', el).addEventListener('click', closeModal);
         $('#fps-pdf-save', el).addEventListener('click', async function () {
@@ -1295,7 +1392,7 @@
     if (!groups.length) return '<div class="fps-empty" data-face="idea">次にやることは、議事録ができると自動で出ます。</div>';
     var item = function (x, i) {
       return '<li><i class="num">' + (i + 1) + '</i><span class="v">' +
-        (x.who ? '<b class="fps-op-who' + (x.who === 'FP' ? ' is-fp' : '') + '">' + esc(x.who) + '</b>' : '') + esc(x.what) +
+        (x.who ? '<b class="fps-op-who' + (isFpWho(x.who) ? ' is-fp' : '') + '">' + esc(x.who) + '</b>' : '') + esc(x.what) +
         (x.due ? '<small class="fps-op-due">期限：' + esc(x.due) + '</small>' : '') + '</span></li>';
     };
     var head = function (g) {
@@ -1469,8 +1566,8 @@
               '<span><small>方法</small><b>' + esc(mKind(r)) + (r.zoomDurationMin ? '・' + esc(r.zoomDurationMin) + '分' : '') + '</b></span>' +
               '<span><small>やること</small><b class="num">' + tasks.length + '件</b></span></div></header>' +
           '<div class="fps-usebar"><button type="button" class="fps-btn is-main" data-act="report">会社への報告文をつくる</button>' +
-            '<button type="button" class="fps-btn" data-act="report-pdf">1枚の報告書（PDF）にする</button></div>' +
-          (op ? onePagerHtml(op) : (gist ? '<section class="fps-gist">' + M('idea', 70, 'corner') + '<p class="fps-eyebrow" style="margin-bottom:8px">ひとことで言うと</p><p>' + esc(gist) + '</p>' +
+            '<button type="button" class="fps-btn" data-act="report-pdf">報告書（PDF）にする</button></div>' +
+          (op ? onePagerHtml(op) : (gist ? '<section class="fps-gist has-m">' + M('idea', 56, 'corner-in') + '<p class="fps-eyebrow" style="margin-bottom:8px">ひとことで言うと</p><p>' + esc(gist) + '</p>' +
             (opBusy[opS] ? '<p class="fps-sub" style="margin:10px 0 0;font-size:13px">要点を1枚にまとめています…</p>' : '') + '</section>' : '')) +
           (op ? '<div><button type="button" class="fps-btn is-quiet" data-act="toggle-full">' + (st.showFull ? 'くわしい議事録を閉じる' : 'くわしい議事録を見る') + '</button></div>' : '') +
           (showFull ? '<div id="fps-sum">' + renderSummary(r.summary || r.transcript_summary || '') + '</div>' : '') +
@@ -1483,7 +1580,7 @@
             (tasks.length ? '<div class="fps-sec2 k-next bare"><div class="fps-sec-body">' + tasks.map(function (t, i) { return '<div class="fps-item"><i class="num">' + (i + 1) + '</i><span class="v">' + esc(t) + '</span></div>'; }).join('') + '</div></div>' : '<div class="fps-empty" data-face="smile" style="padding:16px 0 4px">この面談からの宿題はありません。</div>') + '</section>') +
           '<section class="fps-panel" style="padding:20px 22px;display:flex;flex-direction:column;gap:10px"><h2 class="fps-h">この議事録を使う' + M('laptop', 44, 'h-m') + '</h2>' +
             '<button type="button" class="fps-btn is-main" data-act="report">会社への報告文をつくる</button>' +
-            '<button type="button" class="fps-btn" data-act="report-pdf">1枚の報告書（PDF）にする</button>' +
+            '<button type="button" class="fps-btn" data-act="report-pdf">報告書（PDF）にする</button>' +
             '<button type="button" class="fps-btn" data-act="copy-minute">要点をコピーする</button>' +
             '<button type="button" class="fps-btn is-quiet" data-act="edit-minute">内容を直す</button>' +
             '<p class="fps-sub" style="margin:0;font-size:13px">報告文は、日時・お客様・要点・次にやることを報告の形にならべたものです。コピーして、メールや社内チャットに貼れます。</p></section>' +
@@ -1492,13 +1589,21 @@
 
   // 議事録の画面の上に出す「この面談の要点」
   function onePagerHtml(op) {
+    // やることが3人以上に分かれる時は、人ごとにならべる
+    var todos = asArray(op.todos), whos = [];
+    todos.forEach(function (t) { if (whos.indexOf(t.who || '') < 0) whos.push(t.who || ''); });
+    var grouped = whos.filter(Boolean).length >= 3;
+    if (grouped) { var gt = []; whos.forEach(function (w) { todos.forEach(function (t) { if ((t.who || '') === w) gt.push(t); }); }); todos = gt; }
     var li = function (arr, kind) {
+      var prev = null;
       return asArray(arr).map(function (x, i) {
+        var ph = '';
+        if (kind === 'next' && grouped && (x.who || '') !== prev) { prev = x.who || ''; ph = '<div class="fps-op-person' + (isFpWho(prev) ? ' is-fp' : '') + '">' + esc(whoLabel(prev)) + '</div>'; }
         var mark = kind === 'next' ? '<i class="num">' + (i + 1) + '</i>' : kind === 'done' ? '<i><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i>' : '<i></i>';
         var v = kind === 'next'
-          ? '<span class="v"><b class="fps-op-who' + (x.who === 'FP' ? ' is-fp' : '') + '">' + esc(x.who || 'FP') + '</b>' + esc(x.what) + (x.due ? '<small class="fps-op-due">期限：' + esc(x.due) + '</small>' : '') + '</span>'
+          ? '<span class="v">' + (grouped ? '' : '<b class="fps-op-who' + (isFpWho(x.who) ? ' is-fp' : '') + '">' + esc(x.who || 'FP') + '</b>') + esc(x.what) + (x.due ? '<small class="fps-op-due">期限：' + esc(x.due) + '</small>' : '') + '</span>'
           : '<span class="v">' + esc(x) + '</span>';
-        return '<div class="fps-item">' + mark + v + '</div>';
+        return ph + '<div class="fps-item">' + mark + v + '</div>';
       }).join('');
     };
     var box = function (kind, title, arr, empty) {
@@ -1508,9 +1613,11 @@
     };
     var kv = function (k, arr) { return asArray(arr).length ? '<div class="fps-item kv"><span class="k">' + esc(k) + '</span><span class="v">' + asArray(arr).map(esc).join('<br>') + '</span></div>' : ''; };
     var info = kv('お客様の状況', op.situation) + kv('ご意向', op.wishes) + kv('ご提案と理由', op.proposals) + kv('次回', op.next ? [op.next] : []);
-    return '<section class="fps-gist">' + M('idea', 70, 'corner') + '<p class="fps-eyebrow" style="margin-bottom:8px">この面談の要点</p>' +
-        asArray(op.gist).map(function (g) { return '<p class="fps-op-g">' + esc(g) + '</p>'; }).join('') + '</section>' +
-      '<div class="fps-op-grid">' + box('done', '決まったこと', op.decisions, 'この面談で決まったことはありません') + box('next', '次にやること', op.todos, 'この面談からの宿題はありません') +
+    var ppl = asArray(op.participants).filter(function (x) { return x && x.name; });
+    return '<section class="fps-gist has-m">' + M('idea', 56, 'corner-in') + '<p class="fps-eyebrow" style="margin-bottom:8px">この面談の要点</p>' +
+        asArray(op.gist).map(function (g) { return '<p class="fps-op-g">' + esc(g) + '</p>'; }).join('') +
+        (ppl.length > 1 ? '<div class="fps-op-ppl"><small>参加者</small>' + ppl.map(function (x) { return '<span' + (isFpWho(x.name + x.role) ? ' class="is-fp"' : '') + '>' + esc(x.name) + '</span>'; }).join('') + '</div>' : '') + '</section>' +
+      '<div class="fps-op-grid">' + box('done', '決まったこと', op.decisions, 'この面談で決まったことはありません') + box('next', grouped ? 'だれが何をするか' : '次にやること', todos, 'この面談からの宿題はありません') +
         box('worry', '気をつけること', op.cautions) + '</div>' +
       (info ? '<section class="fps-sec2 k-info"><h3>お客様のこと</h3><div class="fps-sec-body">' + info + '</div></section>' : '');
   }
@@ -2017,5 +2124,5 @@
   setInterval(boot, 1500);
   boot();
 
-  window.FPSimple = { _sheet: { build: buildSheet, html: sheetHtml, parse: parseReport, pdf: reportPdf }, _op: { text: onePagerText, html: onePagerHtml, ensure: ensureOnePager, get: opGet, sig: opSig }, on: function () { setEnabled(true); }, off: function () { setEnabled(false); }, render: render, _api: api, _state: st };
+  window.FPSimple = { _sheet: { build: buildSheet, html: sheetHtml, parse: parseReport, pdf: reportPdf, flow: flowPages, group: groupNext }, _op: { text: onePagerText, html: onePagerHtml, ensure: ensureOnePager, get: opGet, sig: opSig }, on: function () { setEnabled(true); }, off: function () { setEnabled(false); }, render: render, _api: api, _state: st };
 })();
