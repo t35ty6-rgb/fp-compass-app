@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>朝会ボード</title>
+<link rel="icon" href="favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #2B2118; --sub: #6B6157; --line: #EADFCF; --soft: #FAF5EC; --red: #F02800; --red-text: #C81E00; --red-soft: #FFF1EA; --ok: #1F8A5B; --ok-soft: #E6F4EC; --bg: #FFFFFF; }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif; font-size: 16px; line-height: 1.6; }
+  button, input, select { font: inherit; color: inherit; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 0 16px calc(40px + env(safe-area-inset-bottom, 0px)); }
+  header.top { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid var(--line); padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px; }
+  .top-in { max-width: 640px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+  .top img { width: 46px; height: auto; flex: none; }
+  .top h1 { margin: 0; font-size: 18px; font-weight: 900; letter-spacing: .04em; line-height: 1.3; }
+  .top small { display: block; font-size: 13px; font-weight: 700; color: var(--red-text); }
+  .meter { margin-left: auto; text-align: right; flex: none; }
+  .meter b { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .meter span { font-size: 12px; color: var(--sub); font-weight: 700; display: block; margin-top: -4px; }
+  .bar { height: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; margin: 14px 0 4px; }
+  .bar i { display: block; height: 100%; background: var(--ok); border-radius: 99px; transition: width .3s; }
+  .gist { margin: 12px 0 0; padding: 12px 14px; background: var(--soft); border-radius: 12px; font-size: 14px; }
+  .gist b { display: block; font-size: 15px; }
+  .gist ul { margin: 4px 0 0; padding-left: 1.2em; }
+  .me { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 14px 0 0; font-size: 14px; }
+  .me > span { color: var(--sub); font-weight: 700; flex: none; }
+  .chip { border: 1px solid var(--line); background: #fff; border-radius: 99px; padding: 8px 14px; min-height: 40px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .chip[aria-pressed="true"] { background: var(--red); border-color: var(--red); color: #fff; }
+  h2 { margin: 26px 0 8px; font-size: 16px; font-weight: 900; display: flex; align-items: baseline; gap: 8px; padding-bottom: 6px; border-bottom: 2px solid var(--red); }
+  h2 small { font-size: 13px; color: var(--sub); font-weight: 700; }
+  h3 { margin: 16px 0 4px; font-size: 14px; font-weight: 900; color: var(--red-text); display: flex; align-items: center; gap: 8px; }
+  h3 small { font-size: 12px; color: var(--sub); font-weight: 700; }
+  .task { display: flex; align-items: flex-start; gap: 4px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 0 6px 0 0; margin: 6px 0; }
+  .tk { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 12px; text-align: left; background: none; border: none; padding: 12px 4px 12px 12px; min-height: 52px; cursor: pointer; border-radius: 12px; -webkit-tap-highlight-color: transparent; }
+  button.tk:active { background: var(--soft); }
+  .task.plain .tk { cursor: default; }
+  .task .o { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #C9BBA6; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
+  .task .o svg { width: 16px; height: 16px; opacity: 0; }
+  .task .t { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+  .task .t small { display: block; font-size: 12px; color: var(--sub); font-weight: 700; margin-top: 2px; }
+  .task .t em { font-style: normal; font-size: 11px; font-weight: 700; color: #8A5A00; background: #FFF1CC; border-radius: 6px; padding: 1px 6px; margin-left: 6px; white-space: nowrap; }
+  .task.done { background: var(--ok-soft); border-color: #BFE3CF; }
+  .task.done .o { background: var(--ok); border-color: var(--ok); }
+  .task.done .o svg { opacity: 1; }
+  .task.done .t > span { color: var(--sub); text-decoration: line-through; }
+  .task .x { flex: none; border: none; background: none; color: #B4A794; font-size: 18px; line-height: 1; min-width: 36px; height: 36px; margin-top: 8px; cursor: pointer; border-radius: 8px; }
+  .empty { padding: 22px 14px; text-align: center; color: var(--sub); font-size: 14px; background: var(--soft); border-radius: 12px; }
+  .empty img { width: 84px; display: block; margin: 0 auto 6px; }
+  .add { margin-top: 28px; border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .add b { display: block; font-size: 14px; margin-bottom: 8px; }
+  .add .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-bottom: 8px; }
+  .in { width: 100%; height: 46px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; background: #fff; font-size: 16px; }
+  .btn { width: 100%; height: 48px; border: none; border-radius: 12px; background: var(--red); color: #fff; font-weight: 900; font-size: 15px; cursor: pointer; }
+  .btn:disabled { opacity: .5; }
+  .days { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  .dayc { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; font-size: 13px; font-weight: 700; }
+  .dayc b { display: block; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .dayc i { display: block; height: 5px; border-radius: 99px; background: var(--soft); overflow: hidden; margin-top: 4px; }
+  .dayc i u { display: block; height: 100%; background: var(--ok); }
+  details > summary { cursor: pointer; font-weight: 900; font-size: 15px; padding: 12px 0; list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::after { content: "›"; margin-left: auto; color: var(--sub); transform: rotate(90deg); }
+  details[open] > summary::after { transform: rotate(-90deg); }
+  .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: #fff; border-radius: 12px; padding: 10px 16px; font-size: 14px; font-weight: 700; max-width: calc(100% - 32px); z-index: 9; }
+  .foot { margin-top: 26px; font-size: 12px; color: var(--sub); text-align: center; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header class="top"><div class="top-in">
+  <img src="mascot/fight.png" alt="" onerror="this.remove()">
+  <div><h1>朝会ボード</h1><small id="date">&nbsp;</small></div>
+  <div class="meter" id="meter" hidden><b id="m-num">0/0</b><span>できた</span></div>
+</div></header>
+<main class="wrap" id="app"><div class="empty" style="margin-top:24px">読み込んでいます…</div></main>
+<script>
+(function () {
+  'use strict';
+  var API = window.ASAKAI_API || 'https://asia-northeast1-skeleton-fp-compass-632026.cloudfunctions.net/asakaiBoard';
+  var K = new URLSearchParams(location.search).get('k') || '';
+  var app = document.getElementById('app');
+  var st = { day: null, days: [], today: '', me: '', who: '', busy: {}, err: '' };
+  var lsGet = function (k) { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } };
+  var lsSet = function (k, v) { try { localStorage.setItem(k, v); } catch (_) {} };
+  st.me = lsGet('asakai-me');
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  var toastT = null;
+  function toast(msg) { var o = document.querySelector('.toast'); if (o) o.remove(); var t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg; document.body.appendChild(t); clearTimeout(toastT); toastT = setTimeout(function () { t.remove(); }, 3200); }
+  async function call(method, body) {
+    var url = API, opt = { method: method, cache: 'no-store' };
+    if (method === 'GET') url += '?k=' + encodeURIComponent(K) + '&t=' + Date.now();
+    else { opt.headers = { 'Content-Type': 'application/json' }; opt.body = JSON.stringify(Object.assign({ k: K, d: st.today, by: st.me }, body)); }
+    var r = await fetch(url, opt); var d = null; try { d = await r.json(); } catch (_) {}
+    if (!r.ok || !d || !d.ok) { var e = new Error((d && d.error) || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+    return d;
+  }
+  function people() {
+    var seen = {}, out = [];
+    ((st.day && st.day.people) || []).concat(((st.day && st.day.tasks) || []).map(function (t) { return t.who; })).forEach(function (w) { if (w && w !== '未定' && w !== '全員' && !seen[w]) { seen[w] = 1; out.push(w); } });
+    return out;
+  }
+  function groups(list) { var order = [], map = {}; list.forEach(function (t) { var w = t.who || '未定'; if (!map[w]) { map[w] = []; order.push(w); } map[w].push(t); }); return order.map(function (w) { return { who: w, items: map[w] }; }); }
+  function taskHtml(t, canTick) {
+    var meta = [t.due ? '期限：' + esc(t.due) : '', t.done && t.doneBy ? esc(t.doneBy) + 'さんが丸' : ''].filter(Boolean).join('　');
+    var inner = '<span class="t"><span>' + esc(t.what) + '</span>' + (t.carried ? '<em>持ち越し</em>' : '') + (meta ? '<small>' + meta + '</small>' : '') + '</span>';
+    var x = '<button type="button" class="x" data-del="' + esc(t.id) + '" aria-label="この項目を消す">×</button>';
+    if (!canTick) return '<div class="task plain"><span class="tk"><span class="o" aria-hidden="true"></span>' + inner + '</span>' + x + '</div>';
+    return '<div class="task' + (t.done ? ' done' : '') + '"><button type="button" class="tk" data-id="' + esc(t.id) + '" aria-pressed="' + (t.done ? 'true' : 'false') + '"><span class="o">' + CHECK + '</span>' + inner + '</button>' + x + '</div>';
+  }
+  function section(list, canTick) {
+    return groups(list).map(function (g) {
+      var dn = g.items.filter(function (t) { return t.done; }).length;
+      return '<h3>' + esc(g.who) + (canTick ? '<small>' + dn + ' / ' + g.items.length + '</small>' : '') + '</h3>' + g.items.map(function (t) { return taskHtml(t, canTick); }).join('');
+    }).join('');
+  }
+  function render() {
+    if (st.err) { app.innerHTML = '<div class="empty" style="margin-top:24px"><img src="mascot/oh.png" alt="" onerror="this.remove()">' + esc(st.err) + '</div>'; return; }
+    var d = st.day; if (!d) return;
+    var keep = {}; ['a-what', 'a-who', 'a-when'].forEach(function (id) { var e = document.getElementById(id); if (e) keep[id] = e.value; });
+    var focus = document.activeElement && document.activeElement.id;
+    var ppl = people();
+    var f = function (t) { return !st.who || t.who === st.who || t.who === '全員'; };
+    var today = d.tasks.filter(function (t) { return t.when === 'today'; }), tm = d.tasks.filter(function (t) { return t.when === 'tomorrow'; }), later = d.tasks.filter(function (t) { return t.when === 'later'; });
+    var dn = today.filter(function (t) { return t.done; }).length;
+    document.getElementById('date').textContent = d.label + (d.title ? '　' + d.title : '');
+    document.getElementById('meter').hidden = !today.length; document.getElementById('m-num').textContent = dn + '/' + today.length;
+    var h = '';
+    if (today.length) h += '<div class="bar" role="img" aria-label="' + dn + '件できた"><i style="width:' + Math.round(dn / today.length * 100) + '%"></i></div>';
+    if (d.gist && d.gist.length) h += '<div class="gist"><b>今日の朝会で決まったこと</b><ul>' + d.gist.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul></div>';
+    if (ppl.length) h += '<div class="me"><span>見る人</span><button type="button" class="chip" data-who="" aria-pressed="' + (!st.who) + '">みんな</button>' + ppl.map(function (w) { return '<button type="button" class="chip" data-who="' + esc(w) + '" aria-pressed="' + (st.who === w) + '">' + esc(w) + '</button>'; }).join('') + '</div>';
+    h += '<h2>今日やること<small>押すと丸が付きます</small></h2>';
+    var tf = today.filter(f);
+    h += tf.length ? section(tf, true) : '<div class="empty"><img src="mascot/sleep.png" alt="" onerror="this.remove()">' + (today.length ? 'この人の分はありません。' : '今日やることは、まだ出ていません。<br>朝のZoomが終わると、ここに出ます。') + '</div>';
+    var mf = tm.filter(f);
+    h += '<h2>明日やること<small>' + mf.length + '件</small></h2>' + (mf.length ? section(mf, false) : '<div class="empty">まだありません。</div>');
+    var lf = later.filter(f);
+    if (lf.length) h += '<details><summary>そのあと・日が決まっていないこと（' + lf.length + '件）</summary>' + section(lf, false) + '</details>';
+    h += '<div class="add"><b>やることを足す</b><input class="in" id="a-what" placeholder="例：見積書を送る" maxlength="60" autocomplete="off" style="margin-bottom:8px">' +
+      '<div class="row"><select class="in" id="a-who" aria-label="だれが">' + ['未定'].concat(ppl).concat(['全員']).map(function (w) { return '<option>' + esc(w) + '</option>'; }).join('') + '</select>' +
+      '<select class="in" id="a-when" aria-label="いつ"><option value="today">今日</option><option value="tomorrow">明日</option><option value="later">そのあと</option></select></div>' +
+      '<button type="button" class="btn" id="a-go">足す</button></div>';
+    if (ppl.length) h += '<div class="me"><span>わたしは</span>' + ppl.map(function (w) { return '<button type="button" class="chip" data-me="' + esc(w) + '" aria-pressed="' + (st.me === w) + '">' + esc(w) + '</button>'; }).join('') + '</div>';
+    if (st.days.length) h += '<h2>これまで</h2><div class="days">' + st.days.map(function (x) { return '<div class="dayc">' + esc(x.label) + '<b>' + x.done + '/' + x.total + '</b><i><u style="width:' + (x.total ? Math.round(x.done / x.total * 100) : 0) + '%"></u></i></div>'; }).join('') + '</div>';
+    h += '<p class="foot">このページを知っている人だけが見られます。</p>';
+    app.innerHTML = h;
+    Object.keys(keep).forEach(function (id) { var e = document.getElementById(id); if (e && keep[id] != null) e.value = keep[id]; });
+    if (!keep['a-who'] && st.me) { var s = document.getElementById('a-who'); if (s) s.value = st.me; }
+    if (focus) { var fe = document.getElementById(focus); if (fe) fe.focus(); }
+  }
+  async function load(quiet) {
+    if (!K) { st.err = 'LINEグループに届いた「丸をつける」ボタンから開いてください。'; render(); return; }
+    try { var d = await call('GET'); st.day = d.day; st.days = d.days || []; st.today = d.today; st.err = ''; render(); }
+    catch (e) { if (!quiet || !st.day) { st.err = e.status === 403 ? 'このアドレスでは開けません。LINEグループの「丸をつける」ボタンから開き直してください。' : '読み込めませんでした。通信を確かめて、開き直してください。'; render(); } }
+  }
+  var typing = function () { var a = document.activeElement; return !!(a && (a.tagName === 'INPUT' || a.tagName === 'SELECT')); };
+  app.addEventListener('click', async function (e) {
+    var w = e.target.closest('[data-who]'); if (w) { st.who = w.getAttribute('data-who'); return render(); }
+    var m = e.target.closest('[data-me]'); if (m) { st.me = st.me === m.getAttribute('data-me') ? '' : m.getAttribute('data-me'); lsSet('asakai-me', st.me); return render(); }
+    var del = e.target.closest('[data-del]');
+    if (del) {
+      if (del.getAttribute('data-sure') !== '1') { del.setAttribute('data-sure', '1'); del.textContent = '消す'; del.style.cssText = 'font-size:13px;font-weight:700;color:#C81E00;padding:0 8px'; setTimeout(function () { if (document.body.contains(del)) { del.removeAttribute('data-sure'); del.textContent = '×'; del.style.cssText = ''; } }, 4000); return; }
+      try { var r0 = await call('POST', { op: 'del', id: del.getAttribute('data-del') }); st.day = r0.day; render(); } catch (err) { toast('消せませんでした：' + err.message); }
+      return;
+    }
+    var t = e.target.closest('.tk[data-id]');
+    if (t) {
+      var id = t.getAttribute('data-id'); if (st.busy[id]) return;
+      var item = st.day.tasks.filter(function (x) { return x.id === id; })[0]; if (!item) return;
+      var next = !item.done; st.busy[id] = 1; item.done = next; item.doneBy = next ? st.me : ''; render();
+      try { var r = await call('POST', { op: 'toggle', id: id, done: next }); st.day = r.day; }
+      catch (err) { item.done = !next; toast('保存できませんでした：' + err.message); }
+      delete st.busy[id]; render(); return;
+    }
+    if (e.target.id === 'a-go') {
+      var what = document.getElementById('a-what').value.trim(); if (!what) { toast('やることを入れてください'); document.getElementById('a-what').focus(); return; }
+      e.target.disabled = true;
+      try { var r2 = await call('POST', { op: 'add', what: what, who: document.getElementById('a-who').value, when: document.getElementById('a-when').value }); st.day = r2.day; document.getElementById('a-what').value = ''; render(); toast('足しました'); }
+      catch (err) { toast('足せませんでした：' + err.message); var b = document.getElementById('a-go'); if (b) b.disabled = false; }
+    }
+  });
+  setInterval(function () { if (!document.hidden && !typing() && !Object.keys(st.busy).length) load(true); }, 30000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && !typing()) load(true); });
+  load(false);
+})();
+</script>
+</body>
+</html>
