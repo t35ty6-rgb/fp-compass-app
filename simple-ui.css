@@ -702,3 +702,32 @@ html.fps-on body .shell, html.fps-on body #mbFab, html.fps-on body #mbPanel { di
 :is(#fps-root, #fps-modal-root) .fps-mr-top { flex-wrap: wrap; row-gap: 4px; }
 :is(#fps-root, #fps-modal-root) .fps-mr-top em { max-width: 100%; }
 :is(#fps-root, #fps-modal-root) .fps-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+/* review-fix 20261130A */
+/* 前の画面の CSS（button の余白）が下のメニューに効いて「Zoom面談」が2行に折れていた */
+@media (max-width: 760px) {
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-bnav button { padding: 4px 2px; }
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-bnav button > span { white-space: nowrap; }
+  /* お客様一覧: 長い名前は折り返して全部見せる（前の画面の nowrap が効いて右で切れていた） */
+  #fps-root .fps-table #fps-clist td { white-space: normal !important; word-break: normal !important; overflow-wrap: anywhere; }
+  /* 見出し（議事録 ＋ お客様の名前）: 名前が長くても見出しを折らない */
+  :is(#fps-root, #fps-modal-root) .fps-h:has(> small) { white-space: nowrap; }
+  :is(#fps-root, #fps-modal-root) .fps-h > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* 要点の枠: キャラクターの分は見出しの行だけ空ける（本文は枠いっぱいに） */
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-gist.has-m { padding-right: 22px; }
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-gist.has-m > .fps-eyebrow { padding-right: 52px; min-height: 40px; display: flex; align-items: center; }
+  /* 文字だけの「‹ もどる」リンクを押しやすく */
+  :is(#fps-root, #fps-modal-root) .fps-wrap > div:first-child > a { display: inline-flex; align-items: center; min-height: 40px; margin: -8px 0; padding-right: 14px; }
+  :is(#fps-root, #fps-modal-root) .fps-h > small > a { display: inline-flex; align-items: center; min-height: 36px; margin: -10px 0; padding-left: 12px; }
+  :is(#fps-root, #fps-modal-root) .fps-mr-date small { font-size: 10.5px; letter-spacing: 0; }
+}
+/* 議事録の一覧: 名前が長いとき、丸いアイコンと名前を同じ行に残す（ラベルだけ次の行へ） */
+:is(#fps-root, #fps-modal-root) .fps-mr-top .fps-avatar + em { max-width: calc(100% - 34px); }
+/* iPad 縦（761〜900px）: お客様のページで右半分が空いていた → 左を細くして横にならべる */
+@media (min-width: 761px) and (max-width: 900px) {
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-card { flex-wrap: nowrap; }
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-aside { flex: 0 0 236px; padding: 24px 18px; }
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-main { flex: 1 1 0; padding: 24px 20px 28px; }
+}
+/* キャラクターの無いポップアップ: 長い題名が右上の × に重ならないように */
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-modal:not(.has-m) > h2 { padding-right: 46px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-tl-year small { font-size: 12px; }

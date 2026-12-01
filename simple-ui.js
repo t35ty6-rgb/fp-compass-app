@@ -437,6 +437,7 @@
     return { view: m[1], cid: m[2] ? decodeURIComponent(m[2]) : '', mid: m[3] ? decodeURIComponent(m[3]) : '' };
   }
   var modalPopping = false, queuedGo = null;
+  var composing = false, renderLater = false;   // 日本語を変換している間は画面を描き直さない（変換が途中で切れるため）
   function go(view, cid, mid) {
     if (modalPopping) { queuedGo = [view, cid, mid]; return; }   // ポップアップを閉じる「戻る」が終わってから進む
     var h = '#s/' + view + (cid ? '/' + encodeURIComponent(cid) : '') + (mid ? '/' + encodeURIComponent(mid) : '');
@@ -483,7 +484,8 @@
     bg.innerHTML = '<div class="fps-modal' + (face ? ' has-m' : '') + '" role="dialog" aria-modal="true">' + '<button type="button" class="fps-x" data-x aria-label="とじる">×</button>' + (face ? M(face, 84, 'modal-m') : '') + html + '</div>';
     bg.querySelector('[data-x]').addEventListener('click', closeModal);
     decorate(bg);
-    bg.addEventListener('mousedown', function (e) { if (e.target === bg) closeModal(); });
+    bg.addEventListener('input', function (e) { var t = e.target; if (t && t.type !== 'search' && t.type !== 'file') bg.setAttribute('data-dirty', '1'); });
+    bg.addEventListener('mousedown', function (e) { if (e.target !== bg) return; if (modalDirty()) return keepHint(); closeModal(); });
     document.body.appendChild(bg);
     document.addEventListener('keydown', escClose);
     if (onMount) onMount(bg.firstChild);
@@ -491,7 +493,9 @@
     try { bg.firstChild.setAttribute('tabindex', '-1'); bg.firstChild.focus({ preventScroll: true }); } catch (_) {}
     return bg.firstChild;
   }
-  function escClose(e) { if (e.key === 'Escape') closeModal(); }
+  function modalDirty() { var m = $('.fps-modal-bg'); return !!(m && m.getAttribute('data-dirty')); }
+  function keepHint() { toast('書いた内容があります。とじるときは「やめる」か × を押してください', 3600); }
+  function escClose(e) { if (e.key !== 'Escape' || e.isComposing) return; if (modalDirty()) return keepHint(); closeModal(); }
   function closeModalDom() {
     var m = $('.fps-modal-bg'); if (m) m.remove();
     document.removeEventListener('keydown', escClose);
@@ -605,7 +609,7 @@
     var now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     var dd = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), diff = Math.round((t0 - dd) / 86400000);
     var lab = diff === 0 ? '今日' : diff === 1 ? '昨日' : (d.getMonth() + 1) + '月';
-    return '<span class="fps-mr-date num' + (diff === 0 ? ' is-today' : diff === 1 ? ' is-yday' : '') + '"><i>' + lab + '</i><b>' + d.getDate() + '</b><small>' + WD[d.getDay()] + ' ' + fmtTime(d) + '</small></span>';
+    return '<span class="fps-mr-date num' + (diff === 0 ? ' is-today' : diff === 1 ? ' is-yday' : '') + '"><i>' + lab + '</i><b>' + d.getDate() + '</b><small>' + (d.getFullYear() !== now.getFullYear() ? d.getFullYear() + '年' : WD[d.getDay()] + ' ' + fmtTime(d)) + '</small></span>';
   }
   var KIND_IC = {
     '録音': '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg>',
@@ -1318,9 +1322,16 @@
   function banner(face, title, desc, extra) {
     return '<div class="fps-banner">' + M(face, 64) + '<span class="fps-banner-t">' + (title ? '<b>' + title + '</b>' : '') + '<small>' + desc + '</small></span>' + (extra || '') + '</div>';
   }
+  var REL_MORE = { grandfather_p: '祖父（父方）', grandmother_p: '祖母（父方）', grandfather_m: '祖父（母方）', grandmother_m: '祖母（母方）', grandparent: '祖父母',
+    father: '父', mother: '母', parent: '親', father_in_law: '義父', mother_in_law: '義母', parent_in_law: '義理の親',
+    uncle_p: 'おじ（父方）', aunt_p: 'おば（父方）', uncle_m: 'おじ（母方）', aunt_m: 'おば（母方）', uncle: 'おじ', aunt: 'おば',
+    elder_brother: '兄', elder_sister: '姉', younger_brother: '弟', younger_sister: '妹', sibling: 'きょうだい',
+    brother_in_law: '義兄弟', sister_in_law: '義姉妹', sibling_in_law: '義理のきょうだい', cousin: 'いとこ',
+    child_in_law: 'お子様の配偶者', nephew: '甥', niece: '姪', grandson: '孫', granddaughter: '孫', grandchild: '孫', self: 'ご本人', other: 'ご家族' };
   function relName(f) {
     var r = ''; try { r = window.LifeEvents && window.LifeEvents.relLabel ? window.LifeEvents.relLabel(f.rel) : ''; } catch (_) {}
-    return r || f.relation || f.rel || 'ご家族';
+    var k = String(f.rel || '').toLowerCase();
+    return r || REL_MORE[k] || f.relation || (/^[a-z0-9_]*$/.test(k) ? '' : f.rel) || 'ご家族';
   }
   function ageOf(birth) {
     var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(birth || '')); if (!m) return null;
@@ -1447,7 +1458,7 @@
         if (y && y !== year) { year = y; tl += '<li class="fps-tl-year num">' + y + '年</li>'; }
         tl += minuteCard(r, c);
       });
-      body = (mins.length > 4 ? '<label style="display:block;margin-top:14px"><span style="position:absolute;width:1px;height:1px;overflow:hidden">議事録の中をさがす</span><input id="fps-mq" class="fps-input" type="search" placeholder="議事録の中をさがす（例：保険、教育費）" value="' + esc(st.mq) + '"></label>' : '') +
+      body = (mins.length > 4 ? '<label style="display:block;margin-top:14px"><span class="fps-sr">議事録の中をさがす</span><input id="fps-mq" class="fps-input" type="search" placeholder="議事録の中をさがす（例：保険、教育費）" value="' + esc(st.mq) + '"></label>' : '') +
         (shown.length ? '<ol class="fps-tl">' + tl + '</ol>' : '') +
         (!shown.length && mins.length ? '<div class="fps-empty">「' + esc(st.mq) + '」が出てくる議事録はありません。</div>' : '') +
         (!cache[id] ? '<div class="fps-loading"' + (mins.length ? ' data-small="1"' : '') + '>' + (mins.length ? 'もっと前の議事録をさがしています…' : '議事録を読み込んでいます…') + '</div>'
@@ -1650,6 +1661,8 @@
   }
   function renderInner() {
     if (!mounted || !root) return;
+    if (composing && document.activeElement && root.contains(document.activeElement)) { renderLater = true; return; }
+    composing = false;
     var body = st.view === 'customers' ? viewCustomers() : st.view === 'customer' ? viewCustomer() : st.view === 'minutes' ? viewMinutes() : st.view === 'minute' ? viewMinute() : viewHome();
     var keepQ = document.activeElement && /^fps-m?q$/.test(document.activeElement.id) ? document.activeElement.id : '';
     root.innerHTML = header() + body + bottomNav() + '<input type="file" id="fps-file" accept="audio/*,video/mp4,.m4a,.mp3,.wav,.aac,.webm" hidden>';
@@ -1978,10 +1991,19 @@
     root = document.getElementById('fps-root');
     if (!root) { root = document.createElement('div'); root.id = 'fps-root'; document.body.appendChild(root); }
     root.addEventListener('click', onClick);
-    root.addEventListener('input', function (e) {
+    var qInput = function (e) {
+      if (composing || e.isComposing) return;
       if (e.target.id === 'fps-q') { st.q = e.target.value; render(); }
       if (e.target.id === 'fps-mq') { st.mq = e.target.value; render(); }
+    };
+    root.addEventListener('compositionstart', function () { composing = true; });
+    root.addEventListener('compositionend', function (e) {
+      composing = false;
+      var t = e.target, isQ = t && (t.id === 'fps-q' || t.id === 'fps-mq');
+      if (isQ) { if (t.id === 'fps-q') st.q = t.value; else st.mq = t.value; }
+      if (isQ || renderLater) { renderLater = false; render(); }
     });
+    root.addEventListener('input', qInput);
     root.addEventListener('change', function (e) { if (e.target.id === 'fps-file') onFile(e.target.files && e.target.files[0]); });
     window.addEventListener('hashchange', onHash);
     window.addEventListener('popstate', onPop);
