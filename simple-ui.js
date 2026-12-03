@@ -703,7 +703,8 @@
       '<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">' +
         M('kira', 92, 'hello') + '<div style="flex:1;min-width:200px"><p class="fps-eyebrow num">' + now.getFullYear() + '.' + pad(now.getMonth() + 1) + '.' + pad(now.getDate()) + '（' + WD[now.getDay()] + '）</p>' +
           '<h1 class="fps-title">' + hello + '</h1></div>' +
-        '<button type="button" class="fps-btn" data-act="upload">' + ICON.mic + '録音から議事録を作る</button>' +
+        '<button type="button" class="fps-btn" data-act="upload">' + ICON.mic + '<span class="fps-w">録音から議事録を作る</span><span class="fps-n">録音・文字起こし</span></button>' +
+        '<button type="button" class="fps-btn fps-wide-only" data-act="paste-transcript"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + SEC_ICON.note + '</svg>文字起こしから議事録を作る</button>' +
         '<button type="button" class="fps-btn is-main with-m" data-act="zoom">' + M('wink', 58, 'peek') + ICON.video + 'Zoomで面談</button>' +
       '</div>' +
       '<div class="fps-stats">' +
@@ -2124,12 +2125,14 @@
     var c = (st.view === 'customer' || st.view === 'minute') && st.cid && st.cid !== '_' ? findClient(st.cid) : null;
     switch (el.dataset.act) {
       case 'zoom': return c && st.view === 'customer' ? startZoom(c) : pickClient('だれとZoomで面談しますか？', 'お客様を選ぶと、Zoomの用意をします。', startZoom);
-      case 'upload': return c && st.view === 'customer' ? startUpload(c) : pickClient('だれとの面談の録音ですか？', 'お客様を選ぶと、録音のファイルを選べます。', startUpload);
+      case 'upload': return c && st.view === 'customer' ? startUpload(c) : ((isPhone() || window.FP_NATIVE)
+        ? pickClient('だれとの面談ですか？', 'お客様を選ぶと、文字起こしを貼る・録音を入れる画面が開きます。', startUpload)   // スマホ・アプリは、次の画面で文字起こしも録音も入れられる
+        : pickClient('だれとの面談の録音ですか？', 'お客様を選ぶと、録音のファイルを選べます。', startUpload));
       case 'back': return goUp();
       case 'new-client': return clientForm(null);
       case 'new-contract': return c ? contractForm(c, null) : null;
       case 'manual-minute': return c ? manualMinuteForm(c) : null;
-      case 'paste-transcript': return c ? transcriptForm(c) : null;
+      case 'paste-transcript': return c && st.view === 'customer' ? transcriptForm(c) : pickClient('だれとの面談の文字起こしですか？', 'お客様を選ぶと、文字起こしを貼る画面が開きます。', transcriptForm);
       case 'report': { var r3 = findMinute(c, st.mid); if (!r3) return null; var c3 = c || clientOfMinute(r3); return withOnePager(r3, c3, function () { reportModal(r3, c3); }); }
       case 'report-pdf': {
         var r4 = findMinute(c, st.mid); if (!r4) return null;

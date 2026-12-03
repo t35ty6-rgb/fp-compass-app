@@ -745,3 +745,18 @@ html.fps-on body .shell, html.fps-on body #mbFab, html.fps-on body #mbPanel { di
 @media (max-width: 760px) {
   :is(#fps-root, #fps-modal-root, #fps-toast) .fps-modal .fps-actions.is-main-first > .is-main { order: -1; }
 }
+/* home-transcript 20261203F */
+/* ホームの上のボタン: 「文字起こしから議事録を作る」を足した。
+   スマホは横に 2 つのまま（1 つめを「録音・文字起こし」にする。押した先の画面で、文字起こしも録音も入れられる） */
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-wrap > div:first-child > .fps-btn .fps-n { display: none; }
+@media (max-width: 760px) {
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-wrap > div:first-child > .fps-btn.fps-wide-only { display: none; }
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-wrap > div:first-child > .fps-btn .fps-w { display: none; }
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-wrap > div:first-child > .fps-btn .fps-n { display: inline; }
+}
+/* タブレット・せまいパソコン: 3 つのボタンは、あいさつの下に 1 行でならべる（1 つだけ上の行に残らないように） */
+@media (min-width: 761px) and (max-width: 1180px) {
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-wrap > div:first-child > div { flex: 1 1 calc(100% - 120px) !important; }
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-wrap > div:first-child > .fps-btn { flex: 1 1 auto; }
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-wrap > div:first-child > .fps-btn:not(.with-m) { padding-left: 12px; padding-right: 12px; }
+}
