@@ -733,3 +733,10 @@ html.fps-on body .shell, html.fps-on body #mbFab, html.fps-on body #mbPanel { di
 :is(#fps-root, #fps-modal-root, #fps-toast) .fps-tl-year small { font-size: 12px; }
 /* transcript 20261203A */
 :is(#fps-root, #fps-modal-root, #fps-toast) .fps-rec-h { margin: 22px 0 6px; padding-top: 16px; border-top: 1px solid var(--fps-line); font-size: 14px; font-weight: 800; color: var(--fps-ink); }
+/* popup-fix 20261203C */
+/* 「議事録を作る」のポップアップ: 赤いボタンは 1 つ。録音から作る時の入口は、その下に 1 つだけ */
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-rec-alt { margin: 10px 0 0; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-rec-alt .fps-btn { width: 100%; }
+/* お客様を選ぶ一覧: 長い名前の時に、行どうしが重なっていた（行が縮む設定のままで、文字が行からはみ出していた）。行は縮めない。前の画面のボタンの角丸も消す */
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-pick button { flex: 0 0 auto; border-radius: 0; line-height: 1.35; white-space: normal; word-break: normal; overflow-wrap: anywhere; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-pick button .fps-avatar { flex: 0 0 auto; }

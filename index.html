@@ -11,7 +11,7 @@
 /* ★ 2026-09-16 自動更新チェック
    これが無いと iPhone のホーム画面アプリが古い index.html を握ったままになり、
    何を直しても画面が変わらない。version.txt はデプロイ時に自動生成される。 */
-window.FP_VER = "20261203B";
+window.FP_VER = "20261203C";
 /* ★ 2026-11-22 アプリ内モード (App Store 版)
    iPhone アプリの中では、 新規登録・料金・購入の案内を出さない (Apple の決まり)。
    ブラウザで開いたときは今までどおり。 */
@@ -24,6 +24,13 @@ window.FP_NATIVE = (function () {
   return false;
 })();
 if (window.FP_NATIVE) document.documentElement.classList.add('fp-native');
+/* 前にログインした人が開き直した時: ログインを確かめている間は、ログイン画面ではなくロゴだけを出す（最長 6 秒） */
+try {
+  if (localStorage.getItem('fp-last-uid') && !/[?&](signup|reset|mode|oobCode)=/.test(location.search)) {
+    document.documentElement.classList.add('fp-auth-wait');
+    window.__fpAuthWaitT = setTimeout(function () { document.documentElement.classList.remove('fp-auth-wait'); }, 6000);
+  }
+} catch (_) {}
 (function () {
   function check() {
     fetch('/version.txt?t=' + Date.now(), { cache: 'no-store' })
@@ -61,7 +68,7 @@ if (window.FP_NATIVE) document.documentElement.classList.add('fp-native');
 <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
 <!-- 2026-08-19 PWA (Add to Home Screen 対応、 App Store 化 まで の 繋ぎ + Android 併用) -->
 <link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#5B5BF0">
+<meta name="theme-color" content="#F1E9DA">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="ハカドル">
@@ -81,14 +88,14 @@ if (window.FP_NATIVE) document.documentElement.classList.add('fp-native');
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261203B">
-<link rel="stylesheet" href="styles-v2.css?v=20261203B">
-<link rel="stylesheet" href="styles-v3.css?v=20261203B">
-<link rel="stylesheet" href="styles-v8-workspace.css?v=20261203B">
-<link rel="stylesheet" href="styles-followups.css?v=20261203B">
-<link rel="stylesheet" href="styles-lifesync.css?v=20261203B">
-<link rel="stylesheet" href="styles-theme.css?v=20261203B">
-<link rel="stylesheet" href="simple-ui.css?v=20261203B">
+<link rel="stylesheet" href="styles.css?v=20261203C">
+<link rel="stylesheet" href="styles-v2.css?v=20261203C">
+<link rel="stylesheet" href="styles-v3.css?v=20261203C">
+<link rel="stylesheet" href="styles-v8-workspace.css?v=20261203C">
+<link rel="stylesheet" href="styles-followups.css?v=20261203C">
+<link rel="stylesheet" href="styles-lifesync.css?v=20261203C">
+<link rel="stylesheet" href="styles-theme.css?v=20261203C">
+<link rel="stylesheet" href="simple-ui.css?v=20261203C">
 <!-- ★ 2026-06-26 perf: lucide(350KB) と chart.js(201KB) を defer 化 -->
 <!--   どちらも DOMContentLoaded 後ハイドレートで OK (lucide: setInterval scan / chart: tryRender polling) -->
 <script defer src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
@@ -183,8 +190,11 @@ html.fp-native #fp-gate-card { margin: auto; }
 #fp-gate-msg.ok{color:#1D4A42}
 #fp-gate-msg.err{color:#C41D00}
 /* 新しい画面が出るまでの間、前の画面を見せない */
-#fps-splash{position:fixed;inset:0;z-index:10140;background:#F1E9DA;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-family:"Noto Sans JP","Hiragino Sans",sans-serif;color:#6B6157;font-size:14px;font-weight:700}
+#fps-splash{position:fixed;inset:0;z-index:2147482900;line-height:1.5;background:#F1E9DA;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-family:"Noto Sans JP","Hiragino Sans",sans-serif;color:#6B6157;font-size:14px;font-weight:700}
 #fps-splash img{display:block;height:auto}
+html.fp-auth-wait #fp-gate-card{visibility:hidden}
+html.fp-auth-wait #fp-gate-overlay::after{content:'';position:absolute;top:0;left:0;right:0;bottom:0;pointer-events:none;background:url(mascot/logo.png) center calc(50% - 79px)/220px auto no-repeat,url(mascot/loading.gif) center calc(50% + 22px)/170px auto no-repeat,#F1E9DA;background-blend-mode:normal,multiply,normal}
+html.fp-auth-wait #fp-gate-overlay::before{content:'読み込んでいます…';display:block;position:absolute;top:calc(50% + 91px);left:0;width:100%;height:auto;background:none;text-align:center;font-size:14px;font-weight:700;line-height:1.5;color:#6B6157;z-index:1;pointer-events:none}
 #fps-splash .l{width:170px;mix-blend-mode:multiply}
 </style>
 <div id="fp-gate-overlay">
@@ -473,7 +483,13 @@ html.fp-native #fp-gate-card { margin: auto; }
 
   const $ = (id) => document.getElementById(id);
   const msgEl = $("fp-gate-msg");
-  function msg(kind, text) { msgEl.className = kind || ""; msgEl.textContent = text; }
+  function authWaitEnd() { try { clearTimeout(window.__fpAuthWaitT); document.documentElement.classList.remove("fp-auth-wait"); } catch (_) {} }
+  // 読み込みの途中経過（ok）の間はロゴのまま待つ（12 秒止まったらログイン画面を出す）。それ以外のメッセージは、すぐログイン画面を出して見せる
+  function msg(kind, text) {
+    if (text && kind === "ok" && document.documentElement.classList.contains("fp-auth-wait")) { clearTimeout(window.__fpAuthWaitT); window.__fpAuthWaitT = setTimeout(authWaitEnd, 12000); }
+    else if (text) authWaitEnd();
+    msgEl.className = kind || ""; msgEl.textContent = text;
+  }
   function gateRemove() {
     const el = $("fp-gate-overlay"); if (el) el.remove();
     const css = $("fp-gate-css"); if (css) css.remove();
@@ -1003,6 +1019,7 @@ html.fp-native #fp-gate-card { margin: auto; }
 
   onAuthStateChanged(auth, async (user) => {
     if (!user) {
+      authWaitEnd();   // ログインしていない → ログイン画面を出す
       // ★ 2026-09-02 P0 fix: session 切れ 時 に gate を 再表示 (30人監査 #15 Error UX P0)
       // 2026-09-05 追加 fix: upload / recording 中 は reload しない (owner「upload したら
       //   ログアウト されて 繰り返し 起きる」 対応)。 進捗 panel or minutes badge 存在 中 は skip、
@@ -1385,7 +1402,7 @@ html.fp-native #fp-gate-card { margin: auto; }
 (function(){try{
   if(localStorage.getItem('fp-simple-ui')==='0')return;
   var d=document.createElement('div');d.id='fps-splash';
-  d.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;z-index:10140;background:#F1E9DA;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-family:"Noto Sans JP","Hiragino Sans",sans-serif;color:#6B6157;font-size:14px;font-weight:700';
+  d.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;z-index:2147482900;line-height:1.5;background:#F1E9DA;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-family:"Noto Sans JP","Hiragino Sans",sans-serif;color:#6B6157;font-size:14px;font-weight:700';
   d.innerHTML='<img src="mascot/logo.png" alt="ハカドル" style="display:block;width:220px;height:auto"><img src="mascot/loading.gif" alt="" style="display:block;width:170px;height:auto;mix-blend-mode:multiply"><span>読み込んでいます…</span>';
   document.body.appendChild(d);
   setTimeout(function(){var x=document.getElementById('fps-splash');if(x)x.remove();},15000);
@@ -2849,7 +2866,7 @@ window.fpReadyAfterAuth = function() {
 <script>
 (function(){
   // 最新の ver を 1 箇所に集約 (fpReadyAfterAuth 側と一致させる必要あり)
-    const FP_VERSION = "20261203B";
+    const FP_VERSION = "20261203C";
   try { window.FP_VERSION = FP_VERSION; } catch(_) {}
 
   // 2026-07-13 v11: Chrome拡張 (Zoom タブ音声 レコーダー) 検知

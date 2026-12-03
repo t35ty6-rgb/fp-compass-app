@@ -1066,40 +1066,44 @@
     whos.forEach(function (w) { lines.forEach(function (ln, i) { if (parts[i].who === w) out.push(ln); }); });
     return out;
   }
-  function sheetSection(sec, kind) {
+  // dn = 詰めた形（中身が多い時）。余白と行間をつめ、期限はやることの文のうしろに付ける
+  function sheetSection(sec, kind, dn) {
     var num = sec.numFrom || 0, lastWho = null;
     var items = sec.lines.map(function (ln) {
       var b = ln.match(/^[・\-•●▪]\s*(.+)$/);
       if (kind === 'next') {
         num++;
-        var np = nextParts(ln), hd = '', fpw = isFpWho(np.who);
+        var np = nextParts(ln), hd = '', fpw = isFpWho(np.who), wc = fpw ? '#C41D00' : '#1D4A42';
         if (sec.group && np.who !== lastWho) {
-          hd = '<div style="font-size:.86em;font-weight:700;color:' + (fpw ? '#C41D00' : '#1D4A42') + ';margin:' + (lastWho === null ? '0' : '.7em') + ' 0 .45em;padding:0 0 .25em;border-bottom:1px solid ' + (fpw ? '#F8C9BD' : '#C5E3DB') + '">' + esc(whoLabel(np.who)) + '</div>';
+          hd = '<div style="font-size:.86em;font-weight:700;color:' + wc + ';margin:' + (lastWho === null ? '0' : (dn ? '.5em' : '.7em')) + ' 0 ' + (dn ? '.3em' : '.45em') + ';padding:0 0 ' + (dn ? '.15em' : '.25em') + ';border-bottom:1px solid ' + (fpw ? '#F8C9BD' : '#C5E3DB') + '">' + esc(whoLabel(np.who)) + '</div>';
           lastWho = np.who;
         }
-        return hd + '<div style="display:flex;gap:.7em;align-items:flex-start;margin:0 0 .6em"><span style="flex:0 0 auto;width:1.7em;height:1.7em;border-radius:50%;background:#F02300;color:#fff;font-weight:700;font-size:.85em;display:flex;align-items:center;justify-content:center">' + num + '</span><span style="flex:1;min-width:0;line-height:1.6">' +
-          (np.who && !sec.group ? '<span style="display:block;font-size:.78em;font-weight:700;line-height:1.4;color:' + (fpw ? '#C41D00' : '#1D4A42') + ';margin:0 0 .1em">' + esc(np.who) + '</span>' : '') +
-          '<span style="display:block;font-weight:600">' + esc(np.tx) + '</span>' + (np.due ? '<span style="display:block;font-size:.82em;color:#8A7762;margin-top:.05em">期限：' + esc(np.due) + '</span>' : '') + '</span></div>';
+        return hd + '<div style="display:flex;gap:.7em;align-items:flex-start;margin:0 0 ' + (dn ? '.4em' : '.6em') + '"><span style="flex:0 0 auto;width:1.7em;height:1.7em;border-radius:50%;background:#F02300;color:#fff;font-weight:700;font-size:.85em;line-height:1;display:flex;align-items:center;justify-content:center">' + num + '</span><span style="flex:1;min-width:0;line-height:' + (dn ? '1.5' : '1.6') + '">' +
+          (np.who && !sec.group ? '<span style="display:block;font-size:.78em;font-weight:700;line-height:1.4;color:' + wc + ';margin:0 0 .1em">' + esc(np.who) + '</span>' : '') +
+          '<span style="display:block;font-weight:600">' + esc(np.tx) + (dn && np.due ? '<span style="font-weight:400;font-size:.82em;color:#8A7762">（' + esc(np.due) + '）</span>' : '') + '</span>' +
+          (!dn && np.due ? '<span style="display:block;font-size:.82em;color:#8A7762;margin-top:.05em">期限：' + esc(np.due) + '</span>' : '') + '</span></div>';
       }
-      if (b) return '<div style="display:flex;gap:.55em;align-items:flex-start;margin:0 0 .35em"><span style="flex:0 0 auto;width:.42em;height:.42em;border-radius:50%;background:' + (kind === 'care' ? '#1D4A42' : '#C9B79A') + ';margin-top:.65em"></span><span style="flex:1;min-width:0;line-height:1.65">' + esc(b[1]) + '</span></div>';
-      return '<div style="margin:0 0 .4em;line-height:1.7">' + esc(ln) + '</div>';
+      if (b) return '<div style="display:flex;gap:.55em;align-items:flex-start;margin:0 0 ' + (dn ? '.18em' : '.35em') + '"><span style="flex:0 0 auto;width:.42em;height:.42em;border-radius:50%;background:' + (kind === 'care' ? '#1D4A42' : '#C9B79A') + ';margin-top:' + (dn ? '.56em' : '.65em') + '"></span><span style="flex:1;min-width:0;line-height:' + (dn ? '1.5' : '1.65') + '">' + esc(b[1]) + '</span></div>';
+      return '<div style="margin:0 0 ' + (dn ? '.25em' : '.4em') + ';line-height:' + (dn ? '1.55' : '1.7') + '">' + esc(ln) + '</div>';
     }).join('');
     var box = kind === 'next' ? 'background:#FFF4F0;border:1px solid #F8C9BD;' : kind === 'care' ? 'background:#EAF5F2;border:1px solid #C5E3DB;' : kind === 'plan' ? 'background:#F7F1E5;border:1px solid #E6DCC8;' : 'background:#fff;border:1px solid #E6DCC8;';
     var col = kind === 'next' ? '#C41D00' : kind === 'care' ? '#1D4A42' : '#6B5A46';
-    return '<section style="' + box + 'border-radius:12px;padding:.95em 1.15em .65em;margin:0 0 .85em">' +
-      '<div style="font-size:.86em;font-weight:700;color:' + col + ';margin:0 0 .55em">' + esc(sec.t) + '</div>' + items +
+    return '<section style="' + box + 'border-radius:12px;padding:' + (dn ? '.65em .95em .4em' : '.95em 1.15em .65em') + ';margin:0 0 ' + (dn ? '.55em' : '.85em') + '">' +
+      '<div style="font-size:.86em;font-weight:700;color:' + col + ';margin:0 0 ' + (dn ? '.35em' : '.55em') + '">' + esc(sec.t) + '</div>' + items +
       (sec.more ? '<div style="font-size:.8em;color:#8A7762;margin:.1em 0 .45em">ほか ' + sec.more + '件（くわしくはハカドルの議事録へ）</div>' : '') + '</section>';
   }
   /* ---- 1枚に収めるための整理 ---- */
   function secRank(t) {
     if (/^要点/.test(t)) return 0;
     if (/決定|決ま|合意|結論/.test(t)) return 1;
-    if (/次にやること|やること|宿題|タスク|アクション|対応/.test(t)) return 2;
+    if (/次にやること|やること|宿題|タスク|アクション|対応|TODO|ToDo|ＴＯＤＯ/i.test(t)) return 2;
     if (/関心|懸念|不安|気にな|悩み|気をつけ|注意|リスク/.test(t)) return 3;
     if (/次回/.test(t)) return 4;
     if (/現状|状況|家計|資産|保有|家族|収入|契約/.test(t)) return 5;
     return 6;
   }
+  // 入りきらない時に外す順（大きいほど先に外す）。ご意向は保険の話で大事なので、状況より後まで残す
+  function secDrop(x) { if (x.rank <= 4) return x.rank; if (/意向|要望|希望/.test(x.t)) return 4.5; if (/提案/.test(x.t)) return 5.5; return x.rank + 1; }
   function sheetKind(t) {
     var r = secRank(t);
     return r === 2 ? 'next' : r === 3 ? 'care' : r === 4 ? 'plan' : '';
@@ -1112,24 +1116,31 @@
     if (i > max * 0.6) cut = cut.slice(0, i);
     return cut.replace(/[、（(\s]+$/, '') + '…';
   }
-  /* level が上がるほど短くする（0：ほぼそのまま → 6：要点と大事なところだけ） */
+  /* level が上がるほど短くする（0：削らない → 9：要点と大事なところだけ） */
+  // hi = 決まったこと・やることの件数、lo = そのほかの件数（大事なまとまりほど多く残す）
   var FIT = [
-    { items: 9, chars: 120, para: 260, keep: 9 },
-    { items: 7, chars: 90, para: 200, keep: 9 },
-    { items: 6, chars: 72, para: 160, keep: 9 },
-    { items: 5, chars: 60, para: 130, keep: 6 },
-    { items: 4, chars: 52, para: 110, keep: 5 },
-    { items: 3, chars: 46, para: 90, keep: 4 },
-    { items: 3, chars: 40, para: 70, keep: 3 }
+    { hi: 99, lo: 99, chars: 9999, para: 99999, keep: 99, gistN: 6, gistC: 9999, gistP: 99999 },
+    { hi: 9, lo: 6, chars: 120, para: 260, keep: 9, gistN: 4, gistC: 90, gistP: 220 },
+    { hi: 8, lo: 5, chars: 90, para: 200, keep: 9, gistN: 4, gistC: 90, gistP: 220 },
+    { hi: 8, lo: 4, chars: 80, para: 180, keep: 9, gistN: 4, gistC: 80, gistP: 200 },
+    { hi: 7, lo: 4, chars: 72, para: 160, keep: 8, gistN: 4, gistC: 80, gistP: 200 },
+    { hi: 7, lo: 3, chars: 64, para: 140, keep: 8, gistN: 4, gistC: 64, gistP: 150 },
+    { hi: 6, lo: 3, chars: 60, para: 130, keep: 7, gistN: 4, gistC: 64, gistP: 150 },
+    { hi: 5, lo: 3, chars: 52, para: 110, keep: 6, gistN: 3, gistC: 64, gistP: 150 },
+    { hi: 4, lo: 2, chars: 46, para: 90, keep: 5, gistN: 3, gistC: 56, gistP: 120 },
+    { hi: 3, lo: 2, chars: 40, para: 70, keep: 3, gistN: 3, gistC: 48, gistP: 100 }
   ];
   function condense(p, level) {
-    var L = FIT[Math.min(level, FIT.length - 1)], seen = {};
+    var L = FIT[Math.min(level, FIT.length - 1)], seen = {}, cut = false;
+    var clip = function (t, max) { var o = clipText(t, max); if (o !== String(t).trim()) cut = true; return o; };
     var secs = p.secs.map(function (x, i) { return { t: x.t, lines: x.lines.slice(), rank: secRank(x.t), i: i }; });
     secs.sort(function (a, b) { return a.rank - b.rank || a.i - b.i; });
     var out = [];
     secs.forEach(function (x) {
       if (x.rank === 0) {
-        var gl = x.lines.length > 1 ? x.lines.slice(0, 4).map(function (l) { return clipText(l, level < 3 ? 90 : 64); }) : [clipText(x.lines.join(''), level < 3 ? 220 : 150)];
+        if (out.some(function (y) { return y.rank === 0; })) { x.lines.forEach(function (l) { seen[normLine(l)] = 1; }); return; }
+        if (x.lines.length > L.gistN) cut = true;
+        var gl = x.lines.length > 1 ? x.lines.slice(0, L.gistN).map(function (l) { return clip(l, L.gistC); }) : [clip(x.lines.join(''), L.gistP)];
         out.push({ t: x.t, lines: gl, rank: 0, more: 0 });
         x.lines.forEach(function (l) { seen[normLine(l)] = 1; });
         return;
@@ -1138,11 +1149,14 @@
       if (!lines.length) return;
       var bullets = lines.filter(function (l) { return /^[・\-•●▪]/.test(l); });
       var kept, more = 0;
-      if (bullets.length >= lines.length / 2) {
-        kept = lines.slice(0, L.items).map(function (l) { var b = l.match(/^[・\-•●▪]\s*(.+)$/); return '・' + clipText(b ? b[1] : l, L.chars); });
-        more = Math.max(0, lines.length - L.items);
+      if (level === 0) kept = lines;
+      else if (bullets.length >= lines.length / 2) {
+        var cap = x.rank <= 2 ? L.hi : L.lo;
+        kept = lines.slice(0, cap).map(function (l) { var b = l.match(/^[・\-•●▪]\s*(.+)$/); return '・' + clip(b ? b[1] : l, L.chars); });
+        more = Math.max(0, lines.length - cap);
+        if (more) cut = true;
       } else {
-        kept = [clipText(lines.join(''), L.para)];
+        kept = [clip(lines.join(''), L.para)];
       }
       var gk = x.rank === 2 ? groupNext(kept) : null;
       out.push({ t: x.t, lines: gk || kept, rank: x.rank, more: more, group: !!gk });
@@ -1150,137 +1164,134 @@
     // 入りきらないときは、大事でないまとまりから外す（要点・決まったこと・やることは残す）
     var body = out.filter(function (x) { return x.rank !== 0; });
     if (body.length > L.keep) {
-      var drop = body.slice().sort(function (a, b) { return b.rank - a.rank; }).slice(0, body.length - L.keep);
+      var drop = body.slice().sort(function (a, b) { return secDrop(b) - secDrop(a); }).slice(0, body.length - L.keep);
       out = out.filter(function (x) { return drop.indexOf(x) < 0; });
+      cut = true;
     }
-    return { head: p.head, secs: out };
+    return { head: p.head, secs: out, cut: cut };
   }
-  var PAGE_MAX = 2, BAND1 = 74, BAND2 = 46, FOOT = 56;
-  function sheetTile(k, v) { return v ? '<div style="flex:1 1 0;min-width:0;background:#F7F1E5;border-radius:10px;padding:.7em .95em"><div style="font-size:.74em;color:#8A7762;font-weight:700;margin-bottom:.2em">' + k + '</div><div style="font-weight:700;line-height:1.45;overflow-wrap:anywhere">' + esc(clipText(String(v).replace(/（\d+分）$/, ''), 40)) + '</div></div>' : ''; }
-  // 1枚目の上: 件名・お客様などの欄・参加者・要点
-  function sheetIntro(p) {
+  var BAND1 = 74, FOOT = 56;
+  // 昔の画面の CSS に「style に font-size:11px と書いてある要素は、スマホでは 12.5px にする」という決まりがある。紙の中に効かないよう、px の大きさは calc() で書く
+  function fz(n) { return 'font-size:calc(' + n + 'px)'; }
+  var BODY_MAX = SHEET_H - BAND1 - FOOT;   // 本文（上の余白こみ）が使える高さ。これより下は「ハカドルで作成」の帯
+  /* 紙の中の文字の決まり。
+     PDF は html2canvas が canvas に描いて作る。canvas は「字詰め」（font-feature-settings: palt。前の画面の CSS が body に付けている）を使えないので、
+     字詰めが効いたままだと、画面より字の幅が広く描かれて、となりの字に重なる。→ 紙の中では字詰めを切る。
+     さらに letter-spacing をほんの少し付けると、html2canvas は 1 文字ずつ「画面と同じ位置」に描く（言葉のかたまりで描かない）ので、字の幅がずれても重ならない */
+  var SHEET_TEXT = 'font-family:\'Noto Sans JP\',\'Hiragino Sans\',\'Hiragino Kaku Gothic ProN\',\'Yu Gothic\',sans-serif;line-height:1.6;letter-spacing:.01px;font-feature-settings:normal;font-variant-ligatures:none;font-variant-numeric:normal;font-weight:400;font-style:normal;' +
+    'text-align:left;text-indent:0;text-transform:none;white-space:normal;word-break:normal;overflow-wrap:anywhere;-webkit-text-size-adjust:100%;text-size-adjust:100%;text-spacing-trim:space-all;';
+  function sheetTile(k, v, dn) { return v ? '<div style="flex:1 1 0;min-width:0;background:#F7F1E5;border-radius:10px;padding:' + (dn ? '.45em .8em' : '.7em .95em') + '"><div style="font-size:.74em;color:#8A7762;font-weight:700;margin-bottom:.2em">' + k + '</div><div style="font-weight:700;line-height:1.45;overflow-wrap:anywhere">' + esc(clipText(String(v).replace(/（\d+分）$/, ''), 40)) + '</div></div>' : ''; }
+  // 紙の上: 件名・お客様などの欄・参加者・要点
+  function sheetIntro(p, dn) {
     var h = p.head, gist = null;
     p.secs.forEach(function (x) { if (!gist && x.rank === 0) gist = x; });
-    return '<div style="font-size:1.55em;font-weight:700;line-height:1.4;margin:0 0 .6em">' + esc(clipText(h['件名'] || '面談の記録', 48)) + '</div>' +
-      '<div style="display:flex;gap:.7em;margin:0 0 ' + (h['参加者'] ? '.6em' : '1.1em') + '">' + sheetTile('お客様', h['お客様']) + sheetTile('日時', h['日時']) + sheetTile('方法', h['方法']) + sheetTile('担当', h['担当']) + '</div>' +
-      (h['参加者'] ? '<div style="display:flex;gap:.8em;align-items:baseline;margin:0 0 1.1em;line-height:1.6"><span style="flex:none;font-size:.78em;font-weight:700;color:#8A7762">参加者</span><span style="flex:1;min-width:0;font-weight:600">' + esc(h['参加者']) + '</span></div>' : '') +
-      (gist ? '<section style="background:#EAF5F2;border-left:6px solid #1D4A42;border-radius:0 12px 12px 0;padding:.95em 1.2em;margin:0 0 1.1em"><div style="font-size:.86em;font-weight:700;color:#1D4A42;margin-bottom:.35em">要点</div><div style="font-size:1.08em;font-weight:600;line-height:1.7">' +
-        gist.lines.map(function (l) { var b = String(l).match(/^[・\-•●▪]\s*(.+)$/); return b ? '<div style="display:flex;gap:.5em;margin:0 0 .2em"><span style="flex:none;color:#1D4A42">●</span><span style="flex:1;min-width:0">' + esc(b[1]) + '</span></div>' : '<div>' + esc(l) + '</div>'; }).join('') + '</div></section>' : '');
+    return '<div style="font-size:1.55em;font-weight:700;line-height:1.4;margin:0 0 ' + (dn ? '.4em' : '.6em') + '">' + esc(clipText(h['件名'] || '面談の記録', 48)) + '</div>' +
+      '<div style="display:flex;gap:.7em;margin:0 0 ' + (h['参加者'] ? (dn ? '.4em' : '.6em') : (dn ? '.7em' : '1.1em')) + '">' + sheetTile('お客様', h['お客様'], dn) + sheetTile('日時', h['日時'], dn) + sheetTile('方法', h['方法'], dn) + sheetTile('担当', h['担当'], dn) + '</div>' +
+      (h['参加者'] ? '<div style="display:flex;gap:.8em;align-items:baseline;margin:0 0 ' + (dn ? '.7em' : '1.1em') + ';line-height:1.6"><span style="flex:none;font-size:.78em;font-weight:700;color:#8A7762">参加者</span><span style="flex:1;min-width:0;font-weight:600">' + esc(clipText(h['参加者'], 110)) + '</span></div>' : '') +
+      (gist ? '<section style="background:#EAF5F2;border-left:6px solid #1D4A42;border-radius:0 12px 12px 0;padding:' + (dn ? '.65em 1em' : '.95em 1.2em') + ';margin:0 0 ' + (dn ? '.7em' : '1.1em') + '"><div style="font-size:.86em;font-weight:700;color:#1D4A42;margin-bottom:' + (dn ? '.2em' : '.35em') + '">要点</div><div style="font-size:' + (dn ? '1.04em' : '1.08em') + ';font-weight:600;line-height:' + (dn ? '1.55' : '1.7') + '">' +
+        gist.lines.map(function (l) { var b = String(l).match(/^[・\-•●▪]\s*(.+)$/); return b ? '<div style="display:flex;gap:.6em;align-items:flex-start;margin:0 0 ' + (dn ? '.1em' : '.2em') + '"><span style="flex:0 0 auto;width:.44em;height:.44em;border-radius:50%;background:#1D4A42;margin-top:' + (dn ? '.56em' : '.63em') + '"></span><span style="flex:1;min-width:0">' + esc(b[1]) + '</span></div>' : '<div>' + esc(l) + '</div>'; }).join('') + '</div></section>' : '');
   }
-  // 1ページの枠（上の赤い帯・下の「ハカドルで作成」）。2枚目からは帯を細くする
-  function sheetPage(inner, h, no, total, fs) {
+  // 紙の枠（上の赤い帯・下の「ハカドルで作成」）。本文は必ず帯の上で止める（下の帯に重ねない）
+  function sheetPage(inner, h, fs, dn) {
     var now = new Date();
-    var band = no === 1
-      ? '<div style="height:' + BAND1 + 'px;background:#F02300;display:flex;align-items:center;justify-content:space-between;padding:0 38px">' +
-          '<img src="/mascot/logo-white.png" alt="" style="height:42px;width:auto;display:block">' +
-          '<div style="color:#fff;text-align:right"><div style="font-size:21px;font-weight:700;letter-spacing:.14em;line-height:1.2">面談報告書</div><div style="font-size:11px;opacity:.9;margin-top:3px">' + esc(h['日時'] || '') + '</div></div></div>'
-      : '<div style="height:' + BAND2 + 'px;background:#F02300;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 38px;color:#fff">' +
-          '<div style="font-size:15px;font-weight:700;line-height:1.2">面談報告書（つづき）</div><div style="font-size:11px;opacity:.9;text-align:right;line-height:1.4">' + esc(h['お客様'] || '') + '　' + esc(h['日時'] || '') + '</div></div>';
-    return '<div data-sheet style="width:' + SHEET_W + 'px;height:' + SHEET_H + 'px;background:#fff;color:#2B2118;font-family:\'Noto Sans JP\',\'Hiragino Sans\',\'Yu Gothic\',sans-serif;font-size:' + fs + 'px;line-height:1.6;position:relative;overflow:hidden;box-sizing:border-box;text-align:left;letter-spacing:0">' +
-      band + '<div data-body style="padding:' + (no === 1 ? 26 : 20) + 'px 38px 0;display:flow-root">' + inner + '</div>' +
-      '<div style="position:absolute;left:38px;right:38px;bottom:20px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #E6DCC8;padding-top:9px;font-size:10.5px;color:#8A7762;background:#fff">' +
-        '<span style="display:flex;align-items:center;gap:7px"><img src="/mascot/smile.png" alt="" style="height:22px;width:auto">ハカドルで作成</span>' +
-        '<span>' + (total > 1 ? no + ' / ' + total + '　' : '') + '作成日 ' + now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日</span></div>' +
+    return '<div data-sheet style="width:' + SHEET_W + 'px;height:' + SHEET_H + 'px;background:#fff;color:#2B2118;' + fz(fs) + ';position:relative;overflow:hidden;box-sizing:border-box;' + SHEET_TEXT + '">' +
+      '<style>#fps-sheet-host [data-sheet] *{box-sizing:border-box}</style>' +
+      '<div style="height:' + BAND1 + 'px;background:#F02300;display:flex;align-items:center;justify-content:space-between;padding:0 38px">' +
+        '<img src="/mascot/logo-white.png" alt="" style="height:42px;width:auto;max-width:none;display:block">' +
+        '<div style="color:#fff;text-align:right"><div style="' + fz(21) + ';font-weight:700;letter-spacing:.14em;line-height:1.2">面談報告書</div><div style="' + fz(11) + ';opacity:.9;margin-top:3px;line-height:1.3">' + esc(clipText(h['日時'] || '', 40)) + '</div></div></div>' +
+      '<div data-body style="padding:' + (dn ? 20 : 26) + 'px 38px 0;display:flow-root;max-height:' + BODY_MAX + 'px;overflow:hidden">' + inner + '</div>' +
+      '<div data-foot style="position:absolute;left:38px;right:38px;bottom:20px;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #E6DCC8;padding-top:9px;' + fz(10.5) + ';line-height:1.6;color:#8A7762;background:#fff">' +
+        '<span style="display:flex;align-items:center;gap:7px"><img src="/mascot/smile.png" alt="" style="height:22px;width:auto;max-width:none">ハカドルで作成</span>' +
+        '<span>作成日 ' + now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日</span></div>' +
       '</div>';
   }
-  // 1枚に収める形（2列）
-  function sheetHtml(p, fs) {
-    var side = [], main = [];
-    p.secs.forEach(function (x) {
-      if (x.rank === 0) return;
-      var k = sheetKind(x.t);
-      if (k === 'next') { side.unshift({ s: x, k: k }); return; }
-      if (k) { side.push({ s: x, k: k }); return; }
-      main.push({ s: x, k: '' });
-    });
-    // 片側に偏ったら、左右の量をならす
-    var weight = function (arr) { return arr.reduce(function (n, x) { return n + x.s.lines.join('').length + 40; }, 0); };
-    while (side.length > 1 && weight(side) > weight(main) * 1.5) main.push(side.pop());
-    while (main.length > 1 && side.length && weight(main) > weight(side) * 2.2) side.push(main.pop());
-    if (!main.length) { main = side; side = []; }
-    var cols = side.length
-      ? '<div style="display:flex;gap:1.3em;align-items:flex-start"><div style="flex:1.45 1 0;min-width:0">' + main.map(function (x) { return sheetSection(x.s, x.k); }).join('') + '</div><div style="flex:1 1 0;min-width:0">' + side.map(function (x) { return sheetSection(x.s, x.k); }).join('') + '</div></div>'
-      : main.map(function (x) { return sheetSection(x.s, x.k); }).join('');
-    return sheetPage(sheetIntro(p) + cols, p.head, 1, 1, fs);
+  function sheetCols(L, R, ratio, dn) {
+    var sec = function (x) { return sheetSection(x.s, x.k, dn); };
+    if (!R.length) return '<div data-col>' + L.map(sec).join('') + '</div>';
+    return '<div style="display:flex;gap:' + (dn ? '1em' : '1.3em') + ';align-items:flex-start"><div data-col style="flex:' + ratio + ' 1 0;min-width:0">' + L.map(sec).join('') + '</div><div data-col style="flex:1 1 0;min-width:0">' + R.map(sec).join('') + '</div></div>';
   }
-  // 2枚目へ流す形のための並べ方（削らない。同じ文は1回だけ。やることは人ごと）
-  function flowSecs(p) {
-    var seen = {}, secs = p.secs.map(function (x, i) { return { t: x.t, lines: x.lines.slice(), rank: secRank(x.t), i: i }; });
-    secs.sort(function (a, b) { return a.rank - b.rank || a.i - b.i; });
-    var out = [];
-    secs.forEach(function (x) {
-      if (x.rank === 0) { if (!out.some(function (y) { return y.rank === 0; })) out.push({ t: x.t, lines: x.lines.slice(0, 6), rank: 0 }); x.lines.forEach(function (l) { seen[normLine(l)] = 1; }); return; }
-      var lines = x.lines.filter(function (l) { var k = normLine(l); if (!k || seen[k]) return false; seen[k] = 1; return true; });
-      if (!lines.length) return;
-      var g = x.rank === 2 ? groupNext(lines) : null;
-      out.push({ t: x.t, lines: g || lines, rank: x.rank, group: !!g });
-    });
-    return { head: p.head, secs: out };
-  }
-  // 1列で上から詰めて、ページに分ける。欄が入りきらない時は、行の切れ目で次のページへ（見出しに「つづき」）
-  function flowPages(p, fs, host) {
-    var meas = document.createElement('div');
-    meas.style.cssText = 'position:absolute;left:0;top:0;width:' + SHEET_W + 'px;box-sizing:border-box;padding:0 38px;display:flow-root;font-size:' + fs + 'px;line-height:1.6;letter-spacing:0;font-family:\'Noto Sans JP\',\'Hiragino Sans\',\'Yu Gothic\',sans-serif';
-    host.appendChild(meas);
-    var hOf = function (html) { meas.innerHTML = html; return meas.offsetHeight; };
-    var lim1 = SHEET_H - BAND1 - FOOT - 26, limN = SHEET_H - BAND2 - FOOT - 20;
-    var pages = [[]], used = 0, lim = lim1;
-    var put = function (html, hh) { pages[pages.length - 1].push(html); used += hh; };
-    var next = function () { pages.push([]); used = 0; lim = limN; };
-    var intro = sheetIntro(p); put(intro, hOf(intro));
-    p.secs.forEach(function (sec) {
-      if (sec.rank === 0) return;
-      var kind = sheetKind(sec.t), whole = sheetSection(sec, kind), hw = hOf(whole);
-      if (used + hw <= lim) return put(whole, hw);
-      var lines = sec.lines.slice(), done = 0;
-      while (lines.length) {
-        var k = lines.length, html = '', hh = 0;
-        for (; k >= 1; k--) {
-          html = sheetSection({ t: done ? sec.t + '（つづき）' : sec.t, lines: lines.slice(0, k), rank: sec.rank, group: sec.group, numFrom: done, more: k === lines.length ? sec.more : 0 }, kind);
-          hh = hOf(html);
-          if (used + hh <= lim) break;
+  /* 1枚に収まる並べ方をさがす。実際に置いて高さを測る（文字数からの見積もりではなく）。
+     ① いつもの並べ方（左：決まったこと・状況・意向・提案／右：やること・気をつけること・次回）
+     ② 左右の高さがそろうように入れかえた並べ方（左右の幅も 2 通り）
+     ③ 1 列
+     収まるものが無ければ null */
+  function sheetArrange(host, p, fs, dn) {
+    var items = [];
+    p.secs.forEach(function (x) { if (x.rank !== 0) items.push({ s: x, k: sheetKind(x.t) }); });
+    var intro = sheetIntro(p, dn);
+    var put = function (cols) { host.innerHTML = sheetPage(intro + cols, p.head, fs, dn); return host.firstChild; };
+    var fits = function (node) { var b = node.querySelector('[data-body]'); return b.scrollHeight <= BODY_MAX; };
+    var ord = function (arr) { return arr.slice().sort(function (a, b) { return (b.k === 'next') - (a.k === 'next') || items.indexOf(a) - items.indexOf(b); }); };
+    if (items.length < 2) { var n1 = put(sheetCols(items, [], 1, dn)); return fits(n1) ? n1 : null; }
+    var natR = items.filter(function (x) { return x.k; }), natL = items.filter(function (x) { return !x.k; });
+    if (!natL.length) { natL = natR; natR = []; }
+    // 各まとまりの高さを、左の列・右の列それぞれで測る
+    var measure = function (ratio) {
+      var node = put(sheetCols(items, items, ratio, dn)), cols = node.querySelectorAll('[data-col]');
+      var hs = function (col) { return [].map.call(col.children, function (el) { return el.offsetHeight + (parseFloat(getComputedStyle(el).marginBottom) || 0); }); };
+      var b = node.querySelector('[data-body]');
+      return { l: hs(cols[0]), r: hs(cols[1]), top: cols[0].parentNode.offsetTop - b.offsetTop };   // top = 本文の上の余白 ＋ 件名・要点の高さ
+    };
+    var tried = {};
+    var attempt = function (L, R, ratio) {
+      var key = ratio + '|' + L.map(function (x) { return items.indexOf(x); }).join(',');
+      if (tried[key]) return null; tried[key] = 1;
+      var node = put(sheetCols(ord(L), ord(R), ratio, dn));
+      return fits(node) ? node : null;
+    };
+    var got = null, m1 = measure(1.45), sum = function (arr, hs) { return arr.reduce(function (n, x) { return n + hs[items.indexOf(x)]; }, 0); };
+    if (natR.length && m1.top + Math.max(sum(natL, m1.l), sum(natR, m1.r)) <= BODY_MAX + 1) got = attempt(natL, natR, 1.45);
+    if (got) return got;
+    var best = null;
+    [[1.45, m1], [1, null]].forEach(function (pr) {
+      var m = pr[1] || measure(pr[0]), n = items.length, pick = null;
+      if (n <= 14) {
+        for (var mask = 1; mask < (1 << n) - 1; mask++) {
+          var a = 0, c = 0, off = 0;
+          for (var i = 0; i < n; i++) { if (mask >> i & 1) { c += m.r[i]; if (!items[i].k) off++; } else { a += m.l[i]; if (items[i].k) off++; } }
+          var cost = Math.max(a, c) + off * 0.01;
+          if (!pick || cost < pick.cost) pick = { cost: cost, mask: mask };
         }
-        var empty = !pages[pages.length - 1].length;
-        // 見出しだけ・1行だけがページの下に残るのは読みにくいので、次のページから始める（ページが空なら必ず入れる）
-        if (!empty && (k < 1 || (k < 2 && lines.length >= 2))) { next(); continue; }
-        if (k < 1) k = 1;
-        put(html, hh); done += k; lines = lines.slice(k);
-        if (lines.length) next();
+      } else {
+        // まとまりがとても多い時: 高いものから、低いほうの列へ
+        var idx = items.map(function (_, i) { return i; }).sort(function (x, y) { return m.l[y] - m.l[x]; }), a2 = 0, c2 = 0, mk = 0;
+        idx.forEach(function (i) { if (a2 <= c2) a2 += m.l[i]; else { c2 += m.r[i]; mk |= (1 << i); } });
+        pick = { cost: Math.max(a2, c2), mask: mk };
       }
+      if (pick && (!best || pick.cost < best.cost)) best = { cost: pick.cost, mask: pick.mask, ratio: pr[0], top: m.top };
     });
-    meas.remove();
-    return pages.map(function (x) { return x.join(''); });
+    if (best && best.top + best.cost <= BODY_MAX + 1) {
+      got = attempt(items.filter(function (_, i) { return !(best.mask >> i & 1); }), items.filter(function (_, i) { return best.mask >> i & 1; }), best.ratio);
+      if (got) return got;
+    }
+    var one = put(sheetCols(items, [], 1, dn));
+    return fits(one) ? one : null;
   }
-  /* 報告書を組む（画面の外に置く）。1枚（2列）→ 2枚まで（1列・削らない）→ 2枚に収まるよう短く → それでもだめなら削らずにページを足す */
+  // 試す順: [短くする度合い, 詰めた形か, 文字の大きさ…]。
+  //   まず削らずに：ふつうの形 13→12px → 詰めた形 12.5→11px。それでも入らなければ、詰めた形のまま、少しずつ短くする
+  var FIT_PLAN = [[0, 0, 13, 12.5, 12], [0, 1, 12.5, 12, 11.5, 11], [1, 1, 12, 11.5, 11], [2, 1, 12, 11.5, 11], [3, 1, 11.5, 11], [4, 1, 11.5, 11], [5, 1, 11.5, 11], [6, 1, 11.5, 11], [7, 1, 11.5, 11], [8, 1, 11], [9, 1, 11, 10.5, 10]];
+  /* 報告書を組む（画面の外に置く）。必ず A4・1枚。入らない時は、字を小さく → 余白をつめる → 大事なところを残して短く */
   function buildSheet(text) {
     var host = document.getElementById('fps-sheet-host');
     if (host) host.remove();
     host = document.createElement('div'); host.id = 'fps-sheet-host';
     host.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + SHEET_W + 'px;pointer-events:none;z-index:-1';
     document.body.appendChild(host);
-    var parsed = parseReport(text), fs;
-    var done = function (pages, size, trimmed) {
-      host.innerHTML = pages.map(function (inner, i) { return sheetPage(inner, parsed.head, i + 1, pages.length, size); }).join('');
-      var nodes = [].slice.call(host.children);
-      return { host: host, node: nodes[0], nodes: nodes, pages: nodes.length, fontSize: size, cut: false, trimmed: trimmed };
-    };
-    // 1枚・2列
-    var p0 = condense(parsed, 0);
-    for (fs = 13; fs >= 12; fs -= 0.5) {
-      host.innerHTML = sheetHtml(p0, fs);
-      if (host.querySelector('[data-body]').offsetHeight <= SHEET_H - BAND1 - FOOT) {
-        var n0 = host.firstChild;
-        return { host: host, node: n0, nodes: [n0], pages: 1, fontSize: fs, cut: false, trimmed: p0.secs.some(function (x) { return x.more; }) };
-      }
+    var parsed = parseReport(text), node = null, p = null, fs = 0, level = 0, dn = 0, last = '';
+    for (var a = 0; a < FIT_PLAN.length && !node; a++) {
+      level = FIT_PLAN[a][0]; dn = FIT_PLAN[a][1];
+      var q = condense(parsed, level), sig = dn + JSON.stringify(q.secs);
+      if (p && sig === last) continue;   // 前の度合いと中身が同じなら、やり直さない
+      p = q; last = sig;
+      for (var b = 2; b < FIT_PLAN[a].length && !node; b++) { fs = FIT_PLAN[a][b]; node = sheetArrange(host, p, fs, dn); }
     }
-    // 2枚まで・削らない
-    var full = flowSecs(parsed), pg;
-    for (fs = 13; fs >= 12; fs -= 0.5) { host.innerHTML = ''; pg = flowPages(full, fs, host); if (pg.length <= PAGE_MAX) return done(pg, fs, false); }
-    // 2枚に収まるよう短く
-    for (var level = 1; level < FIT.length; level++) { host.innerHTML = ''; pg = flowPages(condense(parsed, level), 12, host); if (pg.length <= PAGE_MAX) return done(pg, 12, true); }
-    // 削らずにページを足す（重ねない）
-    host.innerHTML = ''; pg = flowPages(full, 12, host);
-    return done(pg, 12, false);
+    var cut = false;
+    if (!node) {
+      // ここまで来るのは、1 つの文がとても長い時だけ。いちばん短い形で置く（本文は下の帯の手前で止まる。重ならない）
+      host.innerHTML = sheetPage(sheetIntro(p, 1) + sheetCols(p.secs.filter(function (x) { return x.rank !== 0; }).map(function (x) { return { s: x, k: sheetKind(x.t) }; }), [], 1, 1), p.head, fs, 1);
+      node = host.firstChild; cut = true;
+    }
+    return { host: host, node: node, nodes: [node], pages: 1, fontSize: fs, level: level, dense: !!dn, cut: cut, trimmed: !!(p.cut || cut) };
   }
   var scriptCache = {};
   function loadScript(url) {
@@ -1291,30 +1302,56 @@
     });
     return scriptCache[url];
   }
+  // 紙に使う字の形（Noto Sans JP）を、測る前に読み込んでおく（あとから字の形が変わると、行の折れ方が変わってしまうため）
+  async function sheetFonts(text) {
+    try {
+      if (!document.fonts || !document.fonts.load) return;
+      var sample = String(text || '').slice(0, 8000) + '面談報告書お客様日時方法担当参加者要点期限作成日年月ハカドルで作成がやること担当がまだ決まっていないことほか件（くわしくは議事録へ）●…0123456789';
+      await Promise.race([
+        Promise.all(['400', '600', '700'].map(function (w) { return document.fonts.load(w + ' 13px "Noto Sans JP"', sample); })),
+        new Promise(function (r) { setTimeout(r, 2500); })
+      ]);
+      if (document.fonts.ready) await Promise.race([document.fonts.ready, new Promise(function (r) { setTimeout(r, 1500); })]);
+    } catch (_) {}
+  }
+  // 紙を組んで、PDF に入れる絵（canvas）にする
+  async function sheetRender(text) {
+    await Promise.all([
+      window.html2canvas ? null : loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),
+      sheetFonts(text)
+    ]);
+    var sh = buildSheet(text);
+    await Promise.all([].map.call(sh.host.querySelectorAll('img'), function (im) { return im.complete ? null : new Promise(function (r) { im.onload = im.onerror = r; }); }));
+    var canvas = await window.html2canvas(sh.node, {
+      scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, width: SHEET_W, height: SHEET_H, windowWidth: SHEET_W,
+      // 念のため: 描く直前の写し（html2canvas が作る複製）でも高さを確かめる。機種や字の形の違いで伸びていたら、字を少し小さくして必ず 1 枚に収める
+      onclone: function (doc, el) {
+        try {
+          var b = el && el.querySelector('[data-body]'), f = parseFloat(getComputedStyle(el).fontSize) || 12;
+          while (b && b.scrollHeight > BODY_MAX && f > 9) { f -= 0.25; el.style.fontSize = 'calc(' + f + 'px)'; }
+        } catch (_) {}
+      }
+    });
+    return { sh: sh, canvases: [canvas] };
+  }
   async function reportPdf(text) {
     var p = parseReport(text);
     var name = ('面談報告_' + String(p.head['お客様'] || '').replace(/\s*様$/, '') + '_' + String(p.head['日時'] || '').replace(/[（(].*$/, '')).replace(/[\\/:*?"<>|\s]/g, '') + '.pdf';
     modal('<h2>報告書（PDF）をつくっています…</h2><div class="fps-loading">数秒かかります</div>', null, null);
     try {
-      await Promise.all([
-        window.html2canvas ? null : loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),
+      var out = (await Promise.all([
+        sheetRender(text),
         (window.jspdf && window.jspdf.jsPDF) ? null : loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
-      ]);
-      try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (_) {}
-      var sh = buildSheet(text);
-      await Promise.all([].map.call(sh.host.querySelectorAll('img'), function (im) { return im.complete ? null : new Promise(function (r) { im.onload = im.onerror = r; }); }));
-      var doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4', compress: true }), shots = [];
-      for (var i = 0; i < sh.nodes.length; i++) {
-        var canvas = await window.html2canvas(sh.nodes[i], { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, width: SHEET_W, height: SHEET_H, windowWidth: SHEET_W });
-        if (i) doc.addPage('a4', 'p');
-        doc.addImage(canvas.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, 595.28, 841.89);
-        shots.push(canvas.toDataURL('image/jpeg', 0.7));
-      }
+      ]))[0];
+      var sh = out.sh, canvas = out.canvases[0];
+      var doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4', compress: true });
+      doc.addImage(canvas.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, 595.28, 841.89);
+      var shot = canvas.toDataURL('image/jpeg', 0.7);
       sh.host.remove();
       var blob = doc.output('blob');
       modal('<h2>報告書（PDF）ができました</h2>' +
-        '<p>A4・' + sh.pages + '枚のPDFです。' + (sh.trimmed ? '2枚に収まるように、大事なところを残して短くまとめました。全文はハカドルの議事録にあります。' : '') + '会社へのメールや社内チャットに、そのまま添付できます。</p>' +
-        '<div style="display:flex;flex-direction:column;gap:10px">' + shots.map(function (src, k) { return '<div style="border:1px solid var(--fps-line,#E6DCC8);border-radius:10px;overflow:hidden;background:#fff"><img alt="報告書の見本 ' + (k + 1) + '枚目" src="' + src + '" style="display:block;width:100%;height:auto"></div>'; }).join('') + '</div>' +
+        '<p>A4・1枚のPDFです。' + (sh.trimmed ? '1枚に収まるように、大事なところを残して短くまとめました。全文はハカドルの議事録にあります。' : '') + '会社へのメールや社内チャットに、そのまま添付できます。</p>' +
+        '<div style="border:1px solid var(--fps-line,#E6DCC8);border-radius:10px;overflow:hidden;background:#fff"><img alt="報告書の見本" src="' + shot + '" style="display:block;width:100%;height:auto"></div>' +
         '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-close>とじる</button><button type="button" class="fps-btn is-main" id="fps-pdf-save">' + ((isPhone() || window.FP_NATIVE) ? '保存・共有する' : 'PDFを保存する') + '</button></div>', function (el) {
         $('[data-close]', el).addEventListener('click', closeModal);
         $('#fps-pdf-save', el).addEventListener('click', async function () {
@@ -1882,9 +1919,9 @@
     var info = null;
     if (btn) { btn.disabled = true; btn.textContent = '読み込んでいます…'; }
     try { info = await nativeCall('pasteAudio', {}); }
-    catch (e) { if (btn) { btn.disabled = false; btn.textContent = 'コピーした録音を貼り付ける'; } toast('アプリを新しくすると、貼り付けが使えます。今回は「ファイルから選ぶ」をお使いください', 6000); return; }
+    catch (e) { if (btn) { btn.disabled = false; btn.textContent = 'ボイスメモでコピーした録音を使う'; } toast('アプリを新しくすると、貼り付けが使えます。今回は「ファイルから選ぶ」をお使いください', 6000); return; }
     if (!info || !info.ok || !info.size) {
-      if (btn) { btn.disabled = false; btn.textContent = 'コピーした録音を貼り付ける'; }
+      if (btn) { btn.disabled = false; btn.textContent = 'ボイスメモでコピーした録音を使う'; }
       toast('コピーした録音が見つかりません。ボイスメモで録音を選んで「コピー」してから、もう一度押してください', 7000);
       return;
     }
@@ -1904,34 +1941,28 @@
   function startUpload(c) {
     var bridge = !!(window.FP_NATIVE && window.Capacitor && typeof window.Capacitor.nativePromise === 'function');
     if (!bridge && !window.FP_NATIVE && !isPhone()) { pickFile(c); return; }
+    // 赤いボタンは「議事録を作る」1 つだけ。録音のファイルから作る時は、下の 1 つの入口から
     modal('<h2>' + esc(c.name || 'お客様') + ' 様の議事録を作る</h2>' +
       '<p>文字起こしを下の欄に貼って「議事録を作る」を押してください。数分で議事録ができます。</p>' +
       transcriptField(150) +
       '<button type="button" class="fps-btn is-main" id="fps-t-save" style="width:100%">議事録を作る</button>' +
-      '<h3 class="fps-rec-h">録音のファイルを入れるとき</h3>' +
-      (bridge ? '<p style="font-size:13px;margin:0 0 10px">ボイスメモで録音を開き、「…」から「コピー」を押してから、下のボタンを押してください。</p>' : '') +
-      '<div class="fps-actions" style="flex-direction:column;align-items:stretch;gap:10px">' +
-      (bridge ? '<button type="button" class="fps-btn is-main" id="fps-paste-rec">コピーした録音を貼り付ける</button>' : '') +
-      '<button type="button" class="fps-btn is-quiet" id="fps-pick-rec">ファイルから選ぶ</button></div>' +
-      (bridge ? '<p style="margin:14px 0 0;font-size:13px">「ペーストを許可しますか」と出たら「許可」を押してください。送ったあと、数分で議事録ができます。</p>' : ''), function (el) {
-      var pb = $('#fps-paste-rec', el); if (pb) pb.addEventListener('click', function () { pasteRecording(c, this); });
-      var box = $('#fps-paste-box', el), hint = box ? box.textContent : '';   // 赤い枠は外した（残っていれば今までどおり動く）
-      var tr = transcriptBind(el, c);
-      // 長押し →「ペースト」で、コピーした録音のファイルをそのまま受け取る
-      if (box) box.addEventListener('paste', function (e) {
-        e.preventDefault();
-        var fl = (e.clipboardData && e.clipboardData.files) ? [].slice.call(e.clipboardData.files) : [];
-        var f = fl.filter(function (x) { return /^(audio|video)\//.test(x.type || '') || /\.(m4a|mp3|wav|aac|mp4|mov|webm|caf|qta)$/i.test(x.name || ''); })[0] || null;
-        box.textContent = hint; box.blur();
-        // 文字（文字起こし）を貼ったときは、上の入力欄に入れる
-        var pt = ''; try { pt = String((e.clipboardData && e.clipboardData.getData('text/plain')) || '').trim(); } catch (_) {}
-        if (!f && pt.length >= 10) { tr.set(pt); toast('文字起こしとして、上の欄に入れました。「議事録を作る」を押してください', 5000); return; }
-        if (!f) { toast(fl.length ? 'コピーしたものが録音ではないようです' : '録音が見つかりません。ボイスメモで録音を「コピー」してから、もう一度ペーストしてください', 6500); return; }
-        closeModal(); uploadTarget = c; onFile(f);
-      });
-      if (box) box.addEventListener('beforeinput', function (e) { if (e.inputType && e.inputType.indexOf('insertFromPaste') !== 0) e.preventDefault(); });
-      if (box) box.addEventListener('input', function () { box.textContent = hint; });
-      $('#fps-pick-rec', el).addEventListener('click', function () { closeModal(); pickFile(c); });
+      '<div class="fps-rec-alt"><button type="button" class="fps-btn is-quiet" id="fps-pick-rec">録音のファイルから作る</button></div>', function (el) {
+      transcriptBind(el, c);
+      $('#fps-pick-rec', el).addEventListener('click', function () { if (bridge) recordingSource(c); else { closeModal(); pickFile(c); } });
+    }, 'laptop');
+  }
+  /* iPhoneアプリ：録音の入れ方をえらぶ（ファイル／ボイスメモでコピーした録音） */
+  function recordingSource(c) {
+    modal('<h2>録音のファイルから作る</h2>' +
+      '<p>録音を送ると、数分で議事録ができます。</p>' +
+      '<div class="fps-actions" style="flex-direction:column;align-items:stretch;gap:10px;margin-top:0">' +
+      '<button type="button" class="fps-btn is-main" id="fps-pick-rec2">ファイルから選ぶ</button>' +
+      '<button type="button" class="fps-btn" id="fps-paste-rec">ボイスメモでコピーした録音を使う</button></div>' +
+      '<p style="margin:14px 0 0;font-size:13px">ボイスメモの録音は、録音を開いて「…」→「コピー」を押してから、「ボイスメモでコピーした録音を使う」を押してください。「ペーストを許可しますか」と出たら「許可」を押します。</p>' +
+      '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-back>もどる</button></div>', function (el) {
+      $('#fps-pick-rec2', el).addEventListener('click', function () { closeModal(); pickFile(c); });
+      $('#fps-paste-rec', el).addEventListener('click', function () { pasteRecording(c, this); });
+      $('[data-back]', el).addEventListener('click', function () { startUpload(c); });
     }, 'laptop');
   }
   async function onFile(file) {
@@ -2188,5 +2219,5 @@
   setInterval(boot, 1500);
   boot();
 
-  window.FPSimple = { _sheet: { build: buildSheet, html: sheetHtml, parse: parseReport, pdf: reportPdf, flow: flowPages, group: groupNext }, _op: { text: onePagerText, html: onePagerHtml, ensure: ensureOnePager, get: opGet, sig: opSig }, on: function () { setEnabled(true); }, off: function () { setEnabled(false); }, render: render, _api: api, _state: st };
+  window.FPSimple = { _sheet: { build: buildSheet, render: sheetRender, parse: parseReport, pdf: reportPdf, group: groupNext }, _op: { text: onePagerText, html: onePagerHtml, ensure: ensureOnePager, get: opGet, sig: opSig }, on: function () { setEnabled(true); }, off: function () { setEnabled(false); }, render: render, _api: api, _state: st };
 })();
