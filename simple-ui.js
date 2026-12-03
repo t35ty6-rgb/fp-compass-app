@@ -1908,18 +1908,17 @@
       '<p>文字起こしを下の欄に貼って「議事録を作る」を押してください。数分で議事録ができます。</p>' +
       transcriptField(150) +
       '<button type="button" class="fps-btn is-main" id="fps-t-save" style="width:100%">議事録を作る</button>' +
-      '<h3 class="fps-rec-h">録音そのものを入れるとき</h3>' +
-      '<p style="font-size:13px;margin:0 0 10px">ボイスメモで録音を開き、「…」から「コピー」を押します。そのあと、下の赤い枠を長押しして「ペースト」を押してください。</p>' +
+      '<h3 class="fps-rec-h">録音のファイルを入れるとき</h3>' +
+      (bridge ? '<p style="font-size:13px;margin:0 0 10px">ボイスメモで録音を開き、「…」から「コピー」を押してから、下のボタンを押してください。</p>' : '') +
       '<div class="fps-actions" style="flex-direction:column;align-items:stretch;gap:10px">' +
       (bridge ? '<button type="button" class="fps-btn is-main" id="fps-paste-rec">コピーした録音を貼り付ける</button>' : '') +
-      '<div id="fps-paste-box" class="fps-pastebox" contenteditable="true" inputmode="none" role="textbox" aria-label="コピーした録音を貼り付ける場所">ここを長押しして「ペースト」</div>' +
       '<button type="button" class="fps-btn is-quiet" id="fps-pick-rec">ファイルから選ぶ</button></div>' +
-      '<p style="margin:14px 0 0;font-size:13px">「ペーストを許可しますか」と出たら「許可」を押してください。送ったあと、数分で議事録ができます。</p>', function (el) {
+      (bridge ? '<p style="margin:14px 0 0;font-size:13px">「ペーストを許可しますか」と出たら「許可」を押してください。送ったあと、数分で議事録ができます。</p>' : ''), function (el) {
       var pb = $('#fps-paste-rec', el); if (pb) pb.addEventListener('click', function () { pasteRecording(c, this); });
-      var box = $('#fps-paste-box', el), hint = box.textContent;
+      var box = $('#fps-paste-box', el), hint = box ? box.textContent : '';   // 赤い枠は外した（残っていれば今までどおり動く）
       var tr = transcriptBind(el, c);
       // 長押し →「ペースト」で、コピーした録音のファイルをそのまま受け取る
-      box.addEventListener('paste', function (e) {
+      if (box) box.addEventListener('paste', function (e) {
         e.preventDefault();
         var fl = (e.clipboardData && e.clipboardData.files) ? [].slice.call(e.clipboardData.files) : [];
         var f = fl.filter(function (x) { return /^(audio|video)\//.test(x.type || '') || /\.(m4a|mp3|wav|aac|mp4|mov|webm|caf|qta)$/i.test(x.name || ''); })[0] || null;
@@ -1930,8 +1929,8 @@
         if (!f) { toast(fl.length ? 'コピーしたものが録音ではないようです' : '録音が見つかりません。ボイスメモで録音を「コピー」してから、もう一度ペーストしてください', 6500); return; }
         closeModal(); uploadTarget = c; onFile(f);
       });
-      box.addEventListener('beforeinput', function (e) { if (e.inputType && e.inputType.indexOf('insertFromPaste') !== 0) e.preventDefault(); });
-      box.addEventListener('input', function () { box.textContent = hint; });
+      if (box) box.addEventListener('beforeinput', function (e) { if (e.inputType && e.inputType.indexOf('insertFromPaste') !== 0) e.preventDefault(); });
+      if (box) box.addEventListener('input', function () { box.textContent = hint; });
       $('#fps-pick-rec', el).addEventListener('click', function () { closeModal(); pickFile(c); });
     }, 'laptop');
   }
