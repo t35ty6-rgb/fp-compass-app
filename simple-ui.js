@@ -500,9 +500,11 @@
     var m = $('.fps-modal-bg'); if (m) m.remove();
     document.removeEventListener('keydown', escClose);
   }
+  var listStale = false;   // ポップアップが開いている間に、下の一覧の中身が変わった（閉じたら描き直す）
   function closeModal() {
     var had = !!$('.fps-modal-bg');
     closeModalDom();
+    if (listStale) { listStale = false; setTimeout(function () { if (mounted && !$('.fps-modal-bg')) render(); }, 0); }
     if (had && history.state && history.state.fpsModal) {
       modalPopping = true;
       try { history.back(); } catch (_) { modalPopping = false; }
@@ -762,10 +764,12 @@
       var body = String(text).slice(0, 8000), same = !!(prev && prev.text === body);
       if (same && (!pdfAt || prev.pdfAt)) return;
       var entry = { id: prev ? prev.id : 'r' + Date.now().toString(36), minuteKey: key, title: title, date: when, text: body, createdAt: same && prev.createdAt ? prev.createdAt : new Date().toISOString() };
-      if (pdfAt) entry.pdfAt = pdfAt;   // 中身を直して PDF にしていない時は付けない（一覧では「直した報告書」に戻る）
+      if (pdfAt) entry.pdfAt = pdfAt;   // 中身を直して PDF にしていない時は付けない
+      // 自動でできた文のままなら印を付ける（auto）。議事録の中身が変わったら作り直せるよう、作った時の議事録の指紋も残す（srcSig）
+      if (r && opGet(r) && body.trim() === String(reportText(r, c)).slice(0, 8000).trim()) { entry.auto = true; entry.srcSig = opSig(r); }
       var next = [entry].concat(list.filter(function (x) { return x.minuteKey !== key; })).slice(0, 30);
       reportsCache[id] = next;
-      if (st.view === 'customer' && st.cid === id && !$('.fps-modal-bg')) render();   // 一覧をすぐ新しくする（ポップアップが開いている間は、閉じた時に描き直される）
+      if (st.view === 'customer' && st.cid === id && !$('.fps-modal-bg')) render(); else listStale = true;   // 一覧をすぐ新しくする（ポップアップが開いている間は、閉じた時に描き直す）
       await api.saveCustomer(id, { reports: next }, false);
     } catch (e) { console.warn('[fps] report save fail:', e && e.message); }
   }
@@ -782,10 +786,12 @@
     var list = minutesOf(c).map(function (r) {
       var k = mKey(r), sv = byKey[k];
       var d = mTime(r);
-      return sv ? Object.assign({ edited: true }, sv) : { id: 'auto:' + k, minuteKey: k, title: mTitle(r), date: d ? d.toISOString() : '', auto: true };
+      // 前の版でのこした分（auto の印が無い）も、自動の文と同じなら「自動でできた報告書」として見せる
+      var same = sv && !sv.auto && opGet(r) && String(sv.text || '').trim() === String(reportText(r, c)).slice(0, 8000).trim();
+      return sv ? Object.assign({ edited: !(sv.auto || same) }, sv) : { id: 'auto:' + k, minuteKey: k, title: mTitle(r), date: d ? d.toISOString() : '', auto: true };
     });
     var have = {}; list.forEach(function (x) { have[x.minuteKey] = 1; });
-    saved.forEach(function (x) { if (!x.minuteKey || !have[x.minuteKey]) list.push(Object.assign({ edited: true }, x)); });
+    saved.forEach(function (x) { if (!x.minuteKey || !have[x.minuteKey]) list.push(Object.assign({ edited: !x.auto }, x)); });
     return list.sort(function (a, b) { return (toDate(b.date) || 0) - (toDate(a.date) || 0); });
   }
   function reportsHtml(c) {
@@ -793,11 +799,11 @@
     if (!cache[id] && !minutesOf(c).length) return '<div class="fps-loading">報告書を読み込んでいます…</div>';
     var list = reportsOf(c);
     if (!list.length) return '<div class="fps-empty" data-face="laptop">まだ報告書がありません。<br>議事録ができると、ここに会社への報告書が自動でできます。</div>';
-    return banner('laptop', '会社への報告書', '議事録ができると、自動でここに報告書ができます。押すと開いて、直したり、コピーやPDFにしたりできます。PDFにした報告書は、押すとそのままPDFが開きます。') +
+    return banner('laptop', '会社への報告書', '議事録ができると、自動でここに報告書ができます。押すと、報告書（PDF）がそのまま開きます。直したい時は、開いた画面の「内容を直す」から。') +
       '<div class="fps-mlist" style="margin-top:6px">' + list.map(function (x) {
         var d = toDate(x.date), m = toDate(x.createdAt);
         return '<button type="button" class="fps-mrow is-rich" data-report="' + esc(x.id) + '">' + dayTile(d) +
-          '<span class="fps-mr-body"><span class="fps-mr-top">' + (x.pdfAt ? '<span class="fps-mr-kind k-zoom">PDFにした報告書</span>' + (toDate(x.pdfAt) ? '<em style="font-weight:600;color:var(--fps-sub)">' + esc(fmtDay(x.pdfAt)) + '</em>' : '') : x.edited ? '<span class="fps-mr-kind k-memo">直した報告書</span>' + (m ? '<em style="font-weight:600;color:var(--fps-sub)">' + esc(fmtDay(m)) + '</em>' : '') : '<span class="fps-mr-kind k-rec">自動でできた報告書</span>') + '</span>' +
+          '<span class="fps-mr-body"><span class="fps-mr-top">' + (x.edited ? '<span class="fps-mr-kind k-memo">直した報告書</span>' + (m ? '<em style="font-weight:600;color:var(--fps-sub)">' + esc(fmtDay(m)) + '</em>' : '') : '<span class="fps-mr-kind k-rec">自動でできた報告書</span>') + '</span>' +
           '<b class="fps-mr-title">' + esc(x.title || '面談の記録') + '</b></span>' +
           '<span class="fps-mr-side"><span class="fps-mrow-go" aria-hidden="true">›</span></span></button>';
       }).join('') + '</div>';
@@ -979,9 +985,9 @@
     return pr;
   }
   // まとめが無ければ作ってから fn。途中で閉じられたら何もしない。AI が失敗したら今までの形で fn
-  function withOnePager(r, c, fn) {
+  function withOnePager(r, c, fn, opening) {
     if (!r || opGet(r)) return fn();
-    var box = modal('<h2>要点を1枚にまとめています…</h2><div class="fps-loading">AIが議事録を読んでいます。20〜40秒ほどかかります</div>', null, null);
+    var box = modal(opening ? '<h2>報告書を開いています…</h2><div class="fps-loading">はじめて開く報告書は、少し時間がかかることがあります</div>' : '<h2>要点を1枚にまとめています…</h2><div class="fps-loading">AIが議事録を読んでいます。20〜40秒ほどかかります</div>', null, null);
     ensureOnePager(r, c).then(function () {
       if (document.body.contains(box)) fn();
     }, function () {
@@ -1039,7 +1045,7 @@
       '<textarea class="fps-input" id="fps-r-text" style="min-height:340px;font-size:14px;line-height:1.8">' + esc(saved ? saved.text : reportText(r, c)) + '</textarea>' +
       '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-close>とじる</button><button type="button" class="fps-btn" id="fps-r-pdf">報告書（PDF）にする</button><button type="button" class="fps-btn is-main" id="fps-r-copy">コピーする</button></div>', function (el) {
       $('[data-close]', el).addEventListener('click', closeModal);
-      $('#fps-r-pdf', el).addEventListener('click', function () { reportPdf($('#fps-r-text', el).value, { c: c, r: r, saved: saved }); });
+      $('#fps-r-pdf', el).addEventListener('click', function () { reportPdf($('#fps-r-text', el).value, { c: c, r: r, saved: saved, editor: true }); });
       $('#fps-r-copy', el).addEventListener('click', async function () { var t = $('#fps-r-text', el).value; this.textContent = (await copyText(t)) ? 'コピーしました' : 'コピーできませんでした'; saveReport(c, r, t, saved); });
     }, 'laptop');
   }
@@ -1392,7 +1398,16 @@
       tx.oncomplete = tx.onerror = tx.onabort = function () { try { db.close(); } catch (_) {} };
     } catch (_) {}
   }
-  /* 報告書（PDF）を出す。o = { c: お客様, r: 議事録, saved: のこしてある報告書 }
+  /* 「報告書を見る」の行を押した時: そのまま報告書（PDF）を開く
+     ・のこしてある報告書（直したもの／前に開いたもの）は、その中身で
+     ・自動の報告書で、作った後に議事録の中身が変わっていたら、新しい中身で作り直す
+     ・まだ一度も開いていない議事録は、要点（サーバーが議事録と一緒に作ってある）を受け取って PDF にする */
+  function openReport(c, r, sv) {
+    if (sv && (!r || !sv.auto || !sv.srcSig || sv.srcSig === opSig(r))) return reportPdf(sv.text, { c: c, r: r, saved: sv, list: true });
+    if (!r) return null;
+    return withOnePager(r, c, function () { reportPdf(reportText(r, c), { c: c, r: r, saved: sv || null, list: true }); }, true);
+  }
+  /* 報告書（PDF）を出す。o = { c: お客様, r: 議事録, saved: のこしてある報告書, list: 一覧から開いた, editor: 報告文の画面から }
      ・同じ中身で前に PDF にしてあれば、作り直さずに開く（紙の「作成日」も、つくった日のまま）
      ・初めての時はつくって、お客様の「報告書」にのこす */
   async function reportPdf(text, o) {
@@ -1407,7 +1422,7 @@
     try { hit = await pdfGet(key); } catch (_) { hit = null; }
     try {
       if (!hit) {
-        modal('<h2>' + (again ? '報告書（PDF）を開いています…' : '報告書（PDF）をつくっています…') + '</h2><div class="fps-loading">数秒かかります</div>', null, null);
+        modal('<h2>' + (again || o.list ? '報告書（PDF）を開いています…' : '報告書（PDF）をつくっています…') + '</h2><div class="fps-loading">数秒かかります</div>', null, null);
         var out = (await Promise.all([
           sheetRender(text, madeAt),
           (window.jspdf && window.jspdf.jsPDF) ? null : loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
@@ -1419,13 +1434,15 @@
         sh.host.remove();
         pdfPut(key, hit);
       }
-      if (!again) saveReport(c, r, text, o.saved || null, madeAt);
+      // のこす。ただし AI が要点を作れず、議事録をそのまま並べただけの時（r があるのに要点が無い）は、のこさない（次に開いた時に作り直せるように）
+      if (!again && (o.editor || !r || opGet(r) || o.saved)) saveReport(c, r, text, o.saved || null, madeAt);
       var blob = hit.blob, md = toDate(madeAt);
       var entry = again ? prev : { minuteKey: r ? mKey(r) : (o.saved ? o.saved.minuteKey : ''), title: o.saved ? o.saved.title : (r ? mTitle(r) : '面談の記録'), date: o.saved ? o.saved.date : (r && mTime(r) ? mTime(r).toISOString() : ''), text: String(text).slice(0, 8000), pdfAt: madeAt };
-      modal('<h2>' + (again ? '報告書（PDF）' : '報告書（PDF）ができました') + '</h2>' +
+      var quiet = again || o.list;   // 一覧から開いた時は「できました」ではなく、報告書そのものとして見せる
+      modal('<h2>' + (quiet ? '報告書（PDF）' : '報告書（PDF）ができました') + '</h2>' +
         '<p>' + (again && md ? md.getFullYear() + '年' + (md.getMonth() + 1) + '月' + md.getDate() + '日につくった報告書です。' : 'A4・1枚のPDFです。') +
         (hit.trimmed ? '1枚に収まるように、大事なところを残して短くまとめました。全文はハカドルの議事録にあります。' : '') +
-        (again ? '' : '会社へのメールや社内チャットに、そのまま添付できます。' + (c ? esc(c.name) + ' 様の「報告書」に残りました。次からは、つくり直さずに開けます。' : '')) + '</p>' +
+        (quiet ? '' : '会社へのメールや社内チャットに、そのまま添付できます。' + (c ? esc(c.name) + ' 様の「報告書」に残りました。次からは、つくり直さずに開けます。' : '')) + '</p>' +
         '<div style="border:1px solid var(--fps-line,#E6DCC8);border-radius:10px;overflow:hidden;background:#fff"><img alt="報告書の見本" src="' + hit.shot + '" style="display:block;width:100%;height:auto"></div>' +
         '<div class="fps-actions is-main-first"><button type="button" class="fps-btn is-quiet" data-close>とじる</button>' + (c ? '<button type="button" class="fps-btn" id="fps-pdf-edit">内容を直す</button>' : '') +
         '<button type="button" class="fps-btn is-main" id="fps-pdf-save">' + ((isPhone() || window.FP_NATIVE) ? '保存・共有する' : 'PDFを保存する') + '</button></div>', function (el) {
@@ -2097,12 +2114,11 @@
     if (el.dataset.report) {
       var rc = findClient(st.cid); if (!rc) return null;
       var rid = el.dataset.report;
-      if (rid.indexOf('auto:') === 0) { var mk = rid.slice(5), mr = minutesOf(rc).filter(function (x) { return mKey(x) === mk; })[0]; return mr ? withOnePager(mr, rc, function () { reportModal(mr, rc); }) : null; }
+      if (rid.indexOf('auto:') === 0) { var mk = rid.slice(5), mr = minutesOf(rc).filter(function (x) { return mKey(x) === mk; })[0]; return mr ? openReport(rc, mr, null) : null; }
       var rr = (reportsCache[fsId(rc)] || []).filter(function (x) { return x.id === rid; })[0];
       if (!rr) return null;
       var mr2 = rr.minuteKey ? minutesOf(rc).filter(function (x) { return mKey(x) === rr.minuteKey; })[0] : null;
-      if (rr.pdfAt) return reportPdf(rr.text, { c: rc, r: mr2 || null, saved: rr });   // PDF にした報告書は、そのまま PDF を開く
-      return reportModal(mr2 || null, rc, rr);
+      return openReport(rc, mr2 || null, rr);
     }
     if (el.dataset.contract) { var cc = findClient(st.cid); var kk = cc && (contractsCache[fsId(cc)] || []).filter(function (x) { return x.id === el.dataset.contract; })[0]; return kk ? contractForm(cc, kk) : null; }
     var c = (st.view === 'customer' || st.view === 'minute') && st.cid && st.cid !== '_' ? findClient(st.cid) : null;
