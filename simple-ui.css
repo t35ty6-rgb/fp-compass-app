@@ -740,3 +740,8 @@ html.fps-on body .shell, html.fps-on body #mbFab, html.fps-on body #mbPanel { di
 /* お客様を選ぶ一覧: 長い名前の時に、行どうしが重なっていた（行が縮む設定のままで、文字が行からはみ出していた）。行は縮めない。前の画面のボタンの角丸も消す */
 :is(#fps-root, #fps-modal-root, #fps-toast) .fps-pick button { flex: 0 0 auto; border-radius: 0; line-height: 1.35; white-space: normal; word-break: normal; overflow-wrap: anywhere; }
 :is(#fps-root, #fps-modal-root, #fps-toast) .fps-pick button .fps-avatar { flex: 0 0 auto; }
+/* saved-pdf 20261203D */
+/* 報告書（PDF）の画面: スマホではボタンが縦に並ぶので、いちばん使う「保存・共有する」を上に */
+@media (max-width: 760px) {
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-modal .fps-actions.is-main-first > .is-main { order: -1; }
+}

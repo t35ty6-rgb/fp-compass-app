@@ -746,27 +746,36 @@
   /* 契約（買ってもらった保険など）: tenants/{tid}/customers/{id}.contracts に入れる */
   var contractsCache = {};   // fsId -> [] （読み込み前は undefined）
   var reportsCache = {};     // fsId -> [] つくった報告書（読み込み前は undefined）
-  /* つくった報告書を、お客様の記録にのこす（同じ議事録の分は上書き。新しい順に30件まで） */
-  async function saveReport(c, r, text, saved) {
+  /* つくった報告書を、お客様の記録にのこす（同じ議事録の分は上書き。新しい順に30件まで）
+     pdfAt = PDF にした日時。PDF にした報告書は、直していなくても必ずのこす（「報告書を見る」から、そのまま PDF を開けるように） */
+  async function saveReport(c, r, text, saved, pdfAt) {
     try {
       if (!c || !String(text || '').trim()) return;
       var id = fsId(c); if (!id) return;
       // 自動でできた報告書から何も直していないときは、のこさない（一覧には自動の分がそのまま出る）
-      if (r && !saved && String(text).trim() === String(reportText(r, c)).trim()) return;
+      if (r && !saved && !pdfAt && String(text).trim() === String(reportText(r, c)).trim()) return;
       if (!reportsCache[id]) { var d0 = await api.getCustomer(id); if (!d0) return; reportsCache[id] = (Array.isArray(d0.reports) ? d0.reports : []).filter(Boolean); }
       var key = saved ? saved.minuteKey : (r ? mKey(r) : '');
       var when = saved ? saved.date : (r && mTime(r) ? mTime(r).toISOString() : '');
       var title = saved ? saved.title : (r ? mTitle(r) : '面談の記録');
       var list = reportsCache[id], prev = list.filter(function (x) { return x.minuteKey === key; })[0];
-      var body = String(text).slice(0, 8000);
-      if (prev && prev.text === body) return;
-      var entry = { id: prev ? prev.id : 'r' + Date.now().toString(36), minuteKey: key, title: title, date: when, text: body, createdAt: new Date().toISOString() };
+      var body = String(text).slice(0, 8000), same = !!(prev && prev.text === body);
+      if (same && (!pdfAt || prev.pdfAt)) return;
+      var entry = { id: prev ? prev.id : 'r' + Date.now().toString(36), minuteKey: key, title: title, date: when, text: body, createdAt: same && prev.createdAt ? prev.createdAt : new Date().toISOString() };
+      if (pdfAt) entry.pdfAt = pdfAt;   // 中身を直して PDF にしていない時は付けない（一覧では「直した報告書」に戻る）
       var next = [entry].concat(list.filter(function (x) { return x.minuteKey !== key; })).slice(0, 30);
       reportsCache[id] = next;
+      if (st.view === 'customer' && st.cid === id && !$('.fps-modal-bg')) render();   // 一覧をすぐ新しくする（ポップアップが開いている間は、閉じた時に描き直される）
       await api.saveCustomer(id, { reports: next }, false);
     } catch (e) { console.warn('[fps] report save fail:', e && e.message); }
   }
-  /* 報告書の一覧＝議事録ごとに自動でできる報告書 ＋ 自分で直した報告書 */
+  // この議事録の、のこしてある報告書（無ければ null）
+  function savedReportOf(c, r) {
+    if (!c || !r) return null;
+    var k = mKey(r);
+    return (reportsCache[fsId(c)] || []).filter(function (x) { return x.minuteKey === k; })[0] || null;
+  }
+  /* 報告書の一覧＝議事録ごとに自動でできる報告書 ＋ 自分で直した報告書・PDF にした報告書 */
   function reportsOf(c) {
     var id = fsId(c), saved = reportsCache[id] || [], byKey = {};
     saved.forEach(function (x) { if (x.minuteKey) byKey[x.minuteKey] = x; });
@@ -784,11 +793,11 @@
     if (!cache[id] && !minutesOf(c).length) return '<div class="fps-loading">報告書を読み込んでいます…</div>';
     var list = reportsOf(c);
     if (!list.length) return '<div class="fps-empty" data-face="laptop">まだ報告書がありません。<br>議事録ができると、ここに会社への報告書が自動でできます。</div>';
-    return banner('laptop', '会社への報告書', '議事録ができると、自動でここに報告書ができます。押すと開いて、直したり、コピーやPDFにしたりできます。') +
+    return banner('laptop', '会社への報告書', '議事録ができると、自動でここに報告書ができます。押すと開いて、直したり、コピーやPDFにしたりできます。PDFにした報告書は、押すとそのままPDFが開きます。') +
       '<div class="fps-mlist" style="margin-top:6px">' + list.map(function (x) {
         var d = toDate(x.date), m = toDate(x.createdAt);
         return '<button type="button" class="fps-mrow is-rich" data-report="' + esc(x.id) + '">' + dayTile(d) +
-          '<span class="fps-mr-body"><span class="fps-mr-top">' + (x.edited ? '<span class="fps-mr-kind k-memo">直した報告書</span>' + (m ? '<em style="font-weight:600;color:var(--fps-sub)">' + esc(fmtDay(m)) + '</em>' : '') : '<span class="fps-mr-kind k-rec">自動でできた報告書</span>') + '</span>' +
+          '<span class="fps-mr-body"><span class="fps-mr-top">' + (x.pdfAt ? '<span class="fps-mr-kind k-zoom">PDFにした報告書</span>' + (toDate(x.pdfAt) ? '<em style="font-weight:600;color:var(--fps-sub)">' + esc(fmtDay(x.pdfAt)) + '</em>' : '') : x.edited ? '<span class="fps-mr-kind k-memo">直した報告書</span>' + (m ? '<em style="font-weight:600;color:var(--fps-sub)">' + esc(fmtDay(m)) + '</em>' : '') : '<span class="fps-mr-kind k-rec">自動でできた報告書</span>') + '</span>' +
           '<b class="fps-mr-title">' + esc(x.title || '面談の記録') + '</b></span>' +
           '<span class="fps-mr-side"><span class="fps-mrow-go" aria-hidden="true">›</span></span></button>';
       }).join('') + '</div>';
@@ -1030,7 +1039,7 @@
       '<textarea class="fps-input" id="fps-r-text" style="min-height:340px;font-size:14px;line-height:1.8">' + esc(saved ? saved.text : reportText(r, c)) + '</textarea>' +
       '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-close>とじる</button><button type="button" class="fps-btn" id="fps-r-pdf">報告書（PDF）にする</button><button type="button" class="fps-btn is-main" id="fps-r-copy">コピーする</button></div>', function (el) {
       $('[data-close]', el).addEventListener('click', closeModal);
-      $('#fps-r-pdf', el).addEventListener('click', function () { var t = $('#fps-r-text', el).value; saveReport(c, r, t, saved); reportPdf(t); });
+      $('#fps-r-pdf', el).addEventListener('click', function () { reportPdf($('#fps-r-text', el).value, { c: c, r: r, saved: saved }); });
       $('#fps-r-copy', el).addEventListener('click', async function () { var t = $('#fps-r-text', el).value; this.textContent = (await copyText(t)) ? 'コピーしました' : 'コピーできませんでした'; saveReport(c, r, t, saved); });
     }, 'laptop');
   }
@@ -1192,8 +1201,9 @@
         gist.lines.map(function (l) { var b = String(l).match(/^[・\-•●▪]\s*(.+)$/); return b ? '<div style="display:flex;gap:.6em;align-items:flex-start;margin:0 0 ' + (dn ? '.1em' : '.2em') + '"><span style="flex:0 0 auto;width:.44em;height:.44em;border-radius:50%;background:#1D4A42;margin-top:' + (dn ? '.56em' : '.63em') + '"></span><span style="flex:1;min-width:0">' + esc(b[1]) + '</span></div>' : '<div>' + esc(l) + '</div>'; }).join('') + '</div></section>' : '');
   }
   // 紙の枠（上の赤い帯・下の「ハカドルで作成」）。本文は必ず帯の上で止める（下の帯に重ねない）
+  var SHEET_DATE = null;   // 紙の「作成日」に出す日（null なら今日）
   function sheetPage(inner, h, fs, dn) {
-    var now = new Date();
+    var now = SHEET_DATE || new Date();
     return '<div data-sheet style="width:' + SHEET_W + 'px;height:' + SHEET_H + 'px;background:#fff;color:#2B2118;' + fz(fs) + ';position:relative;overflow:hidden;box-sizing:border-box;' + SHEET_TEXT + '">' +
       '<style>#fps-sheet-host [data-sheet] *{box-sizing:border-box}</style>' +
       '<div style="height:' + BAND1 + 'px;background:#F02300;display:flex;align-items:center;justify-content:space-between;padding:0 38px">' +
@@ -1271,7 +1281,8 @@
   //   まず削らずに：ふつうの形 13→12px → 詰めた形 12.5→11px。それでも入らなければ、詰めた形のまま、少しずつ短くする
   var FIT_PLAN = [[0, 0, 13, 12.5, 12], [0, 1, 12.5, 12, 11.5, 11], [1, 1, 12, 11.5, 11], [2, 1, 12, 11.5, 11], [3, 1, 11.5, 11], [4, 1, 11.5, 11], [5, 1, 11.5, 11], [6, 1, 11.5, 11], [7, 1, 11.5, 11], [8, 1, 11], [9, 1, 11, 10.5, 10]];
   /* 報告書を組む（画面の外に置く）。必ず A4・1枚。入らない時は、字を小さく → 余白をつめる → 大事なところを残して短く */
-  function buildSheet(text) {
+  function buildSheet(text, madeAt) {
+    SHEET_DATE = toDate(madeAt) || null;
     var host = document.getElementById('fps-sheet-host');
     if (host) host.remove();
     host = document.createElement('div'); host.id = 'fps-sheet-host';
@@ -1315,12 +1326,12 @@
     } catch (_) {}
   }
   // 紙を組んで、PDF に入れる絵（canvas）にする
-  async function sheetRender(text) {
+  async function sheetRender(text, madeAt) {
     await Promise.all([
       window.html2canvas ? null : loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'),
       sheetFonts(text)
     ]);
-    var sh = buildSheet(text);
+    var sh = buildSheet(text, madeAt);
     await Promise.all([].map.call(sh.host.querySelectorAll('img'), function (im) { return im.complete ? null : new Promise(function (r) { im.onload = im.onerror = r; }); }));
     var canvas = await window.html2canvas(sh.node, {
       scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false, width: SHEET_W, height: SHEET_H, windowWidth: SHEET_W,
@@ -1334,26 +1345,92 @@
     });
     return { sh: sh, canvases: [canvas] };
   }
-  async function reportPdf(text) {
+  /* つくった PDF は、この端末にものこす（次に開く時は作り直さない）。端末に無い時（別の端末など）は、のこしてある中身から同じものを組み直す */
+  var SHEET_VER = '20261203D';   // 紙の組み方を変えたら上げる（端末にのこした PDF は使わず、組み直す）
+  var pdfMem = {};
+  function pdfKey(text, madeAt) {
+    var s = SHEET_VER + '|' + String(madeAt || '').slice(0, 10) + '|' + String(text || ''), h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+    return tenantId() + ':' + h.toString(36) + ':' + s.length;
+  }
+  function pdfDb() {
+    return Promise.race([new Promise(function (ok) {
+      try {
+        var q = indexedDB.open('fps-pdf', 1);
+        q.onupgradeneeded = function () { var os = q.result.createObjectStore('pdf', { keyPath: 'k' }); os.createIndex('t', 't'); };
+        q.onsuccess = function () { ok(q.result); };
+        q.onerror = q.onblocked = function () { ok(null); };
+      } catch (_) { ok(null); }
+    }), new Promise(function (ok) { setTimeout(function () { ok(null); }, 1200); })]);
+  }
+  async function pdfGet(k) {
+    if (pdfMem[k]) return pdfMem[k];
+    var db = await pdfDb(); if (!db) return null;
+    return new Promise(function (ok) {
+      var done = function (v) { try { db.close(); } catch (_) {} ok(v); };
+      try {
+        var q = db.transaction('pdf').objectStore('pdf').get(k);
+        q.onsuccess = function () {
+          var v = q.result;
+          if (!v || !v.buf || !v.shot) return done(null);
+          pdfMem[k] = { blob: new Blob([v.buf], { type: 'application/pdf' }), shot: v.shot, trimmed: !!v.trimmed };
+          done(pdfMem[k]);
+        };
+        q.onerror = function () { done(null); };
+      } catch (_) { done(null); }
+    });
+  }
+  async function pdfPut(k, v) {
+    pdfMem[k] = v;
+    try {
+      var buf = await v.blob.arrayBuffer(), db = await pdfDb(); if (!db) return;
+      var tx = db.transaction('pdf', 'readwrite'), os = tx.objectStore('pdf');
+      os.put({ k: k, buf: buf, shot: v.shot, trimmed: !!v.trimmed, t: Date.now() });
+      // 新しい順に 20 件まで
+      var n = 0, cur = os.index('t').openKeyCursor(null, 'prev');
+      cur.onsuccess = function () { var c = cur.result; if (!c) return; if (++n > 20) os.delete(c.primaryKey); c.continue(); };
+      tx.oncomplete = tx.onerror = tx.onabort = function () { try { db.close(); } catch (_) {} };
+    } catch (_) {}
+  }
+  /* 報告書（PDF）を出す。o = { c: お客様, r: 議事録, saved: のこしてある報告書 }
+     ・同じ中身で前に PDF にしてあれば、作り直さずに開く（紙の「作成日」も、つくった日のまま）
+     ・初めての時はつくって、お客様の「報告書」にのこす */
+  async function reportPdf(text, o) {
+    o = o || {};
+    var c = o.c || null, r = o.r || null;
+    var prev = o.saved || savedReportOf(c, r);
+    var again = !!(prev && prev.pdfAt && String(prev.text || '').trim() === String(text || '').slice(0, 8000).trim());
+    var madeAt = again ? prev.pdfAt : new Date().toISOString();
     var p = parseReport(text);
     var name = ('面談報告_' + String(p.head['お客様'] || '').replace(/\s*様$/, '') + '_' + String(p.head['日時'] || '').replace(/[（(].*$/, '')).replace(/[\\/:*?"<>|\s]/g, '') + '.pdf';
-    modal('<h2>報告書（PDF）をつくっています…</h2><div class="fps-loading">数秒かかります</div>', null, null);
+    var key = pdfKey(text, madeAt), hit = null;
+    try { hit = await pdfGet(key); } catch (_) { hit = null; }
     try {
-      var out = (await Promise.all([
-        sheetRender(text),
-        (window.jspdf && window.jspdf.jsPDF) ? null : loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
-      ]))[0];
-      var sh = out.sh, canvas = out.canvases[0];
-      var doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4', compress: true });
-      doc.addImage(canvas.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, 595.28, 841.89);
-      var shot = canvas.toDataURL('image/jpeg', 0.7);
-      sh.host.remove();
-      var blob = doc.output('blob');
-      modal('<h2>報告書（PDF）ができました</h2>' +
-        '<p>A4・1枚のPDFです。' + (sh.trimmed ? '1枚に収まるように、大事なところを残して短くまとめました。全文はハカドルの議事録にあります。' : '') + '会社へのメールや社内チャットに、そのまま添付できます。</p>' +
-        '<div style="border:1px solid var(--fps-line,#E6DCC8);border-radius:10px;overflow:hidden;background:#fff"><img alt="報告書の見本" src="' + shot + '" style="display:block;width:100%;height:auto"></div>' +
-        '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-close>とじる</button><button type="button" class="fps-btn is-main" id="fps-pdf-save">' + ((isPhone() || window.FP_NATIVE) ? '保存・共有する' : 'PDFを保存する') + '</button></div>', function (el) {
+      if (!hit) {
+        modal('<h2>' + (again ? '報告書（PDF）を開いています…' : '報告書（PDF）をつくっています…') + '</h2><div class="fps-loading">数秒かかります</div>', null, null);
+        var out = (await Promise.all([
+          sheetRender(text, madeAt),
+          (window.jspdf && window.jspdf.jsPDF) ? null : loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
+        ]))[0];
+        var sh = out.sh, canvas = out.canvases[0];
+        var doc = new window.jspdf.jsPDF({ unit: 'pt', format: 'a4', compress: true });
+        doc.addImage(canvas.toDataURL('image/jpeg', 0.93), 'JPEG', 0, 0, 595.28, 841.89);
+        hit = { blob: doc.output('blob'), shot: canvas.toDataURL('image/jpeg', 0.7), trimmed: !!sh.trimmed };
+        sh.host.remove();
+        pdfPut(key, hit);
+      }
+      if (!again) saveReport(c, r, text, o.saved || null, madeAt);
+      var blob = hit.blob, md = toDate(madeAt);
+      var entry = again ? prev : { minuteKey: r ? mKey(r) : (o.saved ? o.saved.minuteKey : ''), title: o.saved ? o.saved.title : (r ? mTitle(r) : '面談の記録'), date: o.saved ? o.saved.date : (r && mTime(r) ? mTime(r).toISOString() : ''), text: String(text).slice(0, 8000), pdfAt: madeAt };
+      modal('<h2>' + (again ? '報告書（PDF）' : '報告書（PDF）ができました') + '</h2>' +
+        '<p>' + (again && md ? md.getFullYear() + '年' + (md.getMonth() + 1) + '月' + md.getDate() + '日につくった報告書です。' : 'A4・1枚のPDFです。') +
+        (hit.trimmed ? '1枚に収まるように、大事なところを残して短くまとめました。全文はハカドルの議事録にあります。' : '') +
+        (again ? '' : '会社へのメールや社内チャットに、そのまま添付できます。' + (c ? esc(c.name) + ' 様の「報告書」に残りました。次からは、つくり直さずに開けます。' : '')) + '</p>' +
+        '<div style="border:1px solid var(--fps-line,#E6DCC8);border-radius:10px;overflow:hidden;background:#fff"><img alt="報告書の見本" src="' + hit.shot + '" style="display:block;width:100%;height:auto"></div>' +
+        '<div class="fps-actions is-main-first"><button type="button" class="fps-btn is-quiet" data-close>とじる</button>' + (c ? '<button type="button" class="fps-btn" id="fps-pdf-edit">内容を直す</button>' : '') +
+        '<button type="button" class="fps-btn is-main" id="fps-pdf-save">' + ((isPhone() || window.FP_NATIVE) ? '保存・共有する' : 'PDFを保存する') + '</button></div>', function (el) {
         $('[data-close]', el).addEventListener('click', closeModal);
+        var eb = $('#fps-pdf-edit', el); if (eb) eb.addEventListener('click', function () { reportModal(r, c, savedReportOf(c, r) || entry); });
         $('#fps-pdf-save', el).addEventListener('click', async function () {
           var file = null;
           try { file = new File([blob], name, { type: 'application/pdf' }); } catch (_) {}
@@ -2024,6 +2101,7 @@
       var rr = (reportsCache[fsId(rc)] || []).filter(function (x) { return x.id === rid; })[0];
       if (!rr) return null;
       var mr2 = rr.minuteKey ? minutesOf(rc).filter(function (x) { return mKey(x) === rr.minuteKey; })[0] : null;
+      if (rr.pdfAt) return reportPdf(rr.text, { c: rc, r: mr2 || null, saved: rr });   // PDF にした報告書は、そのまま PDF を開く
       return reportModal(mr2 || null, rc, rr);
     }
     if (el.dataset.contract) { var cc = findClient(st.cid); var kk = cc && (contractsCache[fsId(cc)] || []).filter(function (x) { return x.id === el.dataset.contract; })[0]; return kk ? contractForm(cc, kk) : null; }
@@ -2037,7 +2115,12 @@
       case 'manual-minute': return c ? manualMinuteForm(c) : null;
       case 'paste-transcript': return c ? transcriptForm(c) : null;
       case 'report': { var r3 = findMinute(c, st.mid); if (!r3) return null; var c3 = c || clientOfMinute(r3); return withOnePager(r3, c3, function () { reportModal(r3, c3); }); }
-      case 'report-pdf': { var r4 = findMinute(c, st.mid); if (!r4) return null; var c4 = c || clientOfMinute(r4); return withOnePager(r4, c4, function () { var t4 = reportText(r4, c4); saveReport(c4, r4, t4, null); reportPdf(t4); }); }
+      case 'report-pdf': {
+        var r4 = findMinute(c, st.mid); if (!r4) return null;
+        var c4 = c || clientOfMinute(r4), sv4 = savedReportOf(c4, r4);
+        if (sv4 && sv4.pdfAt) return reportPdf(sv4.text, { c: c4, r: r4, saved: sv4 });   // 前に PDF にしてあれば、それを開く
+        return withOnePager(r4, c4, function () { reportPdf(sv4 ? sv4.text : reportText(r4, c4), { c: c4, r: r4, saved: sv4 }); });
+      }
       case 'toggle-full': st.showFull = !st.showFull; return render();
       case 'edit-client': return c ? clientForm(c) : null;
       case 'toggle-transcript': st.showTranscript = !st.showTranscript; return render();
