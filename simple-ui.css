@@ -731,3 +731,5 @@ html.fps-on body .shell, html.fps-on body #mbFab, html.fps-on body #mbPanel { di
 /* キャラクターの無いポップアップ: 長い題名が右上の × に重ならないように */
 :is(#fps-root, #fps-modal-root, #fps-toast) .fps-modal:not(.has-m) > h2 { padding-right: 46px; }
 :is(#fps-root, #fps-modal-root, #fps-toast) .fps-tl-year small { font-size: 12px; }
+/* transcript 20261203A */
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-rec-h { margin: 22px 0 6px; padding-top: 16px; border-top: 1px solid var(--fps-line); font-size: 14px; font-weight: 800; color: var(--fps-ink); }

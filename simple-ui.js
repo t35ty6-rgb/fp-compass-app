@@ -857,6 +857,39 @@
     }, 'heart');
   }
 
+  /* 文字起こしを貼って、AI に議事録にしてもらう（ボイスメモなどの文字起こし） */
+  function transcriptField(minH) {
+    return '<label class="fps-field"><span>文字起こし <small id="fps-t-count" class="num" style="font-weight:600;color:var(--fps-sub)">0字</small></span>' +
+      '<textarea class="fps-input" id="fps-t-body" style="min-height:' + minH + 'px" placeholder="ボイスメモの「文字起こしを表示」→ すべて選んでコピー → ここに貼り付け"></textarea></label>';
+  }
+  function transcriptBind(el, c) {
+    var ta = $('#fps-t-body', el), cnt = $('#fps-t-count', el);
+    var count = function () { cnt.textContent = ta.value.length.toLocaleString('ja-JP') + '字'; };
+    ta.addEventListener('input', count);
+    $('#fps-t-save', el).addEventListener('click', async function () {
+      var btn = this, text = ta.value.trim();
+      if (text.length < 30) { toast('文字起こしを30文字以上入れてください'); ta.focus(); return; }
+      if (text.length > 100000) { toast('長すぎます（10万字まで）。2回に分けて入れてください', 5000); return; }
+      if (typeof window.startTranscriptOnlyUpload !== 'function') { toast('まだ準備中です。数秒待って、もう一度お試しください', 4500); return; }
+      btn.disabled = true; btn.textContent = '送っています…';
+      try {
+        var r = await window.startTranscriptOnlyUpload(text, fsId(c), c.name || 'お客様');
+        if (r && r.ok === false) throw new Error(String(r.error || '送れませんでした').slice(0, 80));
+        closeModal(); toast('送りました。数分で議事録ができます', 5000);
+        setTimeout(refreshSoon, 4000);
+      } catch (e) { btn.disabled = false; btn.textContent = '議事録を作る'; toast('送れませんでした：' + ((e && e.message) || e), 6000); }
+    });
+    return { set: function (t) { ta.value = t; count(); var bg = el.closest('.fps-modal-bg'); if (bg) bg.setAttribute('data-dirty', '1'); } };
+  }
+  function transcriptForm(c) {
+    modal('<h2>文字起こしから議事録を作る</h2><p>' + esc(c.name) + ' 様との面談の文字起こしを、下に貼ってください。AI が議事録にします（数分かかります）。</p>' +
+      transcriptField(240) +
+      '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-close>やめる</button><button type="button" class="fps-btn is-main" id="fps-t-save">議事録を作る</button></div>', function (el) {
+      $('[data-close]', el).addEventListener('click', closeModal);
+      transcriptBind(el, c);
+    }, 'read');
+  }
+
   /* 手で書く議事録（録音がないとき） */
   function manualMinuteForm(c) {
     var today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -1475,7 +1508,7 @@
           '<div class="fps-hub">' +
             hubCard('data-tab="minutes"', 'read', '議事録を見る', mins.length ? mins.length + '件　いちばん新しいのは ' + esc(fmtDay(mTime(mins[0]))) : (cache[id] ? 'まだありません' : '読み込んでいます…'), 'wide') +
             hubCard('data-act="zoom"', 'laptop', 'Zoomで面談する', '案内を作って、自分のLINEで送ります', 'wide is-hot') +
-            hubCard('data-act="upload"', 'oh', '録音から作る', '録音を上げると議事録に', 't-mint') +
+            hubCard('data-act="upload"', 'oh', '録音・文字起こし', '貼る・上げると議事録に', 't-mint') +
             hubCard('data-act="manual-minute"', 'idea', 'メモを取る', '録音がないときに書く', 't-sand') +
             hubCard('data-tab="contracts"', 'heart', '買った商品', kn ? kn + '件' : '保険などをのこす', 't-peach') +
             hubCard('data-tab="reports"', 'laptop', '報告書を見る', rn ? rn + '件　議事録から自動でできます' : '議事録から自動でできます', 't-mint') +
@@ -1507,6 +1540,7 @@
           '</div>' +
           '<b style="font-size:13px;margin-top:auto">議事録をつくる</b><button type="button" class="fps-btn is-main with-m" data-act="zoom" style="height:56px;font-size:16px">' + M('wink', 58, 'peek') + ICON.video + 'Zoomで面談</button>' +
           '<button type="button" class="fps-btn" data-act="upload" style="height:44px;font-size:14px">' + ICON.mic + '録音から作る</button>' +
+          '<button type="button" class="fps-btn is-quiet" data-act="paste-transcript" style="height:44px;font-size:14px">文字起こしを貼る</button>' +
           '<button type="button" class="fps-btn is-quiet" data-act="manual-minute" style="height:44px;font-size:14px">メモから書く</button>' +
         '</aside>' +
         '<section class="fps-main">' +
@@ -1870,8 +1904,12 @@
   function startUpload(c) {
     var bridge = !!(window.FP_NATIVE && window.Capacitor && typeof window.Capacitor.nativePromise === 'function');
     if (!bridge && !window.FP_NATIVE && !isPhone()) { pickFile(c); return; }
-    modal('<h2>' + esc(c.name || 'お客様') + ' 様の録音を入れる</h2>' +
-      '<p>ボイスメモで録音を開き、「…」から「コピー」を押します。そのあと、下の赤い枠を長押しして「ペースト」を押してください。ファイルに保存する必要はありません。</p>' +
+    modal('<h2>' + esc(c.name || 'お客様') + ' 様の議事録を作る</h2>' +
+      '<p>文字起こしを下の欄に貼って「議事録を作る」を押してください。数分で議事録ができます。</p>' +
+      transcriptField(150) +
+      '<button type="button" class="fps-btn is-main" id="fps-t-save" style="width:100%">議事録を作る</button>' +
+      '<h3 class="fps-rec-h">録音そのものを入れるとき</h3>' +
+      '<p style="font-size:13px;margin:0 0 10px">ボイスメモで録音を開き、「…」から「コピー」を押します。そのあと、下の赤い枠を長押しして「ペースト」を押してください。</p>' +
       '<div class="fps-actions" style="flex-direction:column;align-items:stretch;gap:10px">' +
       (bridge ? '<button type="button" class="fps-btn is-main" id="fps-paste-rec">コピーした録音を貼り付ける</button>' : '') +
       '<div id="fps-paste-box" class="fps-pastebox" contenteditable="true" inputmode="none" role="textbox" aria-label="コピーした録音を貼り付ける場所">ここを長押しして「ペースト」</div>' +
@@ -1879,12 +1917,16 @@
       '<p style="margin:14px 0 0;font-size:13px">「ペーストを許可しますか」と出たら「許可」を押してください。送ったあと、数分で議事録ができます。</p>', function (el) {
       var pb = $('#fps-paste-rec', el); if (pb) pb.addEventListener('click', function () { pasteRecording(c, this); });
       var box = $('#fps-paste-box', el), hint = box.textContent;
+      var tr = transcriptBind(el, c);
       // 長押し →「ペースト」で、コピーした録音のファイルをそのまま受け取る
       box.addEventListener('paste', function (e) {
         e.preventDefault();
         var fl = (e.clipboardData && e.clipboardData.files) ? [].slice.call(e.clipboardData.files) : [];
         var f = fl.filter(function (x) { return /^(audio|video)\//.test(x.type || '') || /\.(m4a|mp3|wav|aac|mp4|mov|webm|caf|qta)$/i.test(x.name || ''); })[0] || null;
         box.textContent = hint; box.blur();
+        // 文字（文字起こし）を貼ったときは、上の入力欄に入れる
+        var pt = ''; try { pt = String((e.clipboardData && e.clipboardData.getData('text/plain')) || '').trim(); } catch (_) {}
+        if (!f && pt.length >= 10) { tr.set(pt); toast('文字起こしとして、上の欄に入れました。「議事録を作る」を押してください', 5000); return; }
         if (!f) { toast(fl.length ? 'コピーしたものが録音ではないようです' : '録音が見つかりません。ボイスメモで録音を「コピー」してから、もう一度ペーストしてください', 6500); return; }
         closeModal(); uploadTarget = c; onFile(f);
       });
@@ -1963,6 +2005,7 @@
       case 'new-client': return clientForm(null);
       case 'new-contract': return c ? contractForm(c, null) : null;
       case 'manual-minute': return c ? manualMinuteForm(c) : null;
+      case 'paste-transcript': return c ? transcriptForm(c) : null;
       case 'report': { var r3 = findMinute(c, st.mid); if (!r3) return null; var c3 = c || clientOfMinute(r3); return withOnePager(r3, c3, function () { reportModal(r3, c3); }); }
       case 'report-pdf': { var r4 = findMinute(c, st.mid); if (!r4) return null; var c4 = c || clientOfMinute(r4); return withOnePager(r4, c4, function () { var t4 = reportText(r4, c4); saveReport(c4, r4, t4, null); reportPdf(t4); }); }
       case 'toggle-full': st.showFull = !st.showFull; return render();
