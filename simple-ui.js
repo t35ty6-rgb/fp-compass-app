@@ -669,8 +669,9 @@
       .sort(function (a, b) { return a.at - b.at; });
     var pend = pendingList();
     var ready = recentReady();
-    var recent = ready ? allMinutes().list.slice(0, 6) : [];
-    var snap = ready ? [] : readSnap().slice(0, 6);
+    var nShow = isWide() ? 8 : 6;   // 広い画面は、サイドバーと高さがそろうように少し多めに出す
+    var recent = ready ? allMinutes().list.slice(0, nShow) : [];
+    var snap = ready ? [] : readSnap().slice(0, nShow);
     var u = fp().auth && fp().auth.currentUser;
     var hello = (u && u.displayName) ? 'こんにちは、' + esc(u.displayName.split(/\s+/)[0]) + 'さん' : 'ホーム';
 
@@ -698,6 +699,45 @@
           '<span class="fps-mrow-b"><small>' + (c ? esc(c.name) + ' 様' : '') + ' ・ ' + esc(x.kind || '') + '</small><b>' + esc(x.t || '面談の記録') + '</b></span><span class="fps-mrow-go" aria-hidden="true">›</span></button>';
       }).join('');
     var recentNote = ready ? '' : (snap.length ? '<p class="fps-mr-note"><i></i>新しい議事録がないか確認しています…</p>' : '');
+
+    if (isWide()) {
+      // パソコンの広い画面: お客様のページと同じく、左にサイドバー（あいさつ・議事録をつくる・予定）、右に数字と最近の議事録
+      var evHtml = today.length ? '<div class="fps-hs-evs">' + today.map(function (x) {
+        return '<div class="fps-hs-ev"><span class="num">' + fmtTime(x.at) + '</span>' +
+          '<a data-open-client="' + esc(fsId(x.c)) + '">' + esc(x.c.name) + ' 様</a>' +
+          (x.c.zoomUrl ? '<span class="fps-hs-evb"><a class="fps-btn is-main is-sm" href="' + esc(x.c.hostZoomUrl || x.c.zoomUrl) + '" target="_blank" rel="noopener">Zoomを開く</a>' +
+            '<button type="button" class="fps-btn is-quiet is-sm" data-copy="' + esc(x.c.zoomUrl) + '">URLをコピー</button></span>' : '') +
+          '</div>';
+      }).join('') + '</div>' : '<div class="fps-hs-none">' + M('sleep', 52) + '<span>今日の面談はありません。<br>日時を決めると入ります。</span></div>';
+      var comingHtml = coming.length ? '<div class="fps-hblock"><b>この先の予定</b><div class="fps-mlist fps-hs-coming">' + coming.map(function (x) {
+        return '<button type="button" class="fps-mrow" data-open-client="' + esc(fsId(x.c)) + '"><span class="fps-mrow-d num"><b>' + (x.at.getMonth() + 1) + '/' + x.at.getDate() + '</b><small>' + WD[x.at.getDay()] + ' ' + fmtTime(x.at) + '</small></span>' +
+          '<span class="fps-mrow-b"><small>Zoom</small><b>' + esc(x.c.name) + ' 様</b></span><span class="fps-mrow-go" aria-hidden="true">›</span></button>';
+      }).join('') + '</div></div>' : '';
+      return '<div class="fps-wrap"><div class="fps-panel fps-homecard">' +
+        '<aside class="fps-haside">' +
+          '<div class="fps-hhead">' + M('kira', 112, 'hello') +
+            '<p class="fps-eyebrow num">' + now.getFullYear() + '.' + pad(now.getMonth() + 1) + '.' + pad(now.getDate()) + '（' + WD[now.getDay()] + '）</p>' +
+            '<h1 class="fps-title">' + hello + '</h1></div>' +
+          '<div class="fps-hblock"><b>議事録をつくる</b>' +
+            '<button type="button" class="fps-btn is-main with-m" data-act="zoom" style="height:56px;font-size:16px">' + M('wink', 58, 'peek') + ICON.video + 'Zoomで面談</button>' +
+            '<button type="button" class="fps-btn" data-act="upload" style="height:46px;font-size:14px">' + ICON.mic + '録音から作る</button>' +
+            '<button type="button" class="fps-btn" data-act="paste-transcript" style="height:46px;font-size:14px"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + SEC_ICON.note + '</svg>文字起こしから作る</button>' +
+          '</div>' +
+          '<div class="fps-hblock"><b>今日の予定' + (today.length ? '<em class="num">' + today.length + '件</em>' : '') + '</b>' + evHtml + '</div>' +
+          comingHtml +
+        '</aside>' +
+        '<section class="fps-hmain">' +
+          '<div class="fps-stats">' +
+            '<div class="fps-stat"><i>' + M('ic-cal', 60) + '</i><span><span class="fps-sub" style="display:block;font-size:13px;font-weight:700">今日の面談</span><b class="num">' + today.length + '</b><span style="font-size:13px;margin-left:3px">件</span></span></div>' +
+            '<div class="fps-stat"><i>' + M('ic-doc', 60) + '</i><span><span class="fps-sub" style="display:block;font-size:13px;font-weight:700">議事録を作成中</span><b class="num"' + (pend.length ? ' style="color:var(--fps-red-text)"' : '') + '>' + pend.length + '</b><span style="font-size:13px;margin-left:3px">件</span></span></div>' +
+            '<button type="button" class="fps-stat" data-go="customers"><i>' + M('ic-people', 60) + '</i><span><span class="fps-sub" style="display:block;font-size:13px;font-weight:700">お客様</span><b class="num">' + list.length + '</b><span style="font-size:13px;margin-left:3px">名</span></span><em aria-hidden="true">一覧 ›</em></button>' +
+          '</div>' +
+          '<div><h2 class="fps-h">最近の議事録<small><a data-go="minutes">すべて見る ›</a></small></h2>' +
+            (rows ? '<div class="fps-mlist" style="margin-top:14px">' + rows + '</div>' + recentNote
+                  : (ready ? '<div class="fps-empty">まだ議事録がありません。<br>Zoomで面談するか、録音をアップロードすると、ここに出ます。</div>' : '<div class="fps-loading" data-small="1">最新の議事録を読み込んでいます…</div>')) +
+          '</div>' +
+        '</section></div></div>';
+    }
 
     return '<div class="fps-wrap">' +
       '<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">' +
@@ -1470,6 +1510,9 @@
 
   var phoneMq = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false };
   function isPhone() { return !!phoneMq.matches; }
+  // パソコンの広い画面（ホームを、左にサイドバーのある形で出す）
+  var wideMq = window.matchMedia ? window.matchMedia('(min-width: 1181px)') : { matches: false };
+  function isWide() { return !!wideMq.matches && !isPhone(); }
   var HUB_IC = {
     doc: SEC_ICON.note, video: '<rect x="2" y="6" width="13" height="12" rx="2.5"/><path d="M15 10.5l6-3.5v10l-6-3.5z"/>',
     mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
@@ -2184,6 +2227,7 @@
     window.addEventListener('popstate', onPop);
     prevTitle = document.title; document.title = 'ハカドル';
     try { phoneMq.addEventListener('change', function () { if (mounted && !$('.fps-modal-bg')) render(); }); } catch (_) {}
+    try { wideMq.addEventListener('change', function () { if (mounted && st.view === 'home' && !$('.fps-modal-bg')) render(); }); } catch (_) {}
     document.documentElement.classList.add('fps-on');
     mounted = true; mountedAt = Date.now();
     dropSplash();

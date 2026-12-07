@@ -760,3 +760,30 @@ html.fps-on body .shell, html.fps-on body #mbFab, html.fps-on body #mbPanel { di
   :is(#fps-root, #fps-modal-root, #fps-toast) .fps-wrap > div:first-child > .fps-btn { flex: 1 1 auto; }
   :is(#fps-root, #fps-modal-root, #fps-toast) .fps-wrap > div:first-child > .fps-btn:not(.with-m) { padding-left: 12px; padding-right: 12px; }
 }
+
+/* home-side 20261207 */
+/* ホーム（パソコンの広い画面）: お客様のページと同じく、1 枚のカードの左にサイドバー。
+   左 = あいさつ・議事録をつくる・今日とこの先の予定 ／ 右 = 数字と最近の議事録 */
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-homecard { display: grid; grid-template-columns: 320px minmax(0, 1fr); overflow: hidden; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-haside { padding: 30px 26px 30px; border-right: 1px solid var(--fps-line); display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hhead { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hhead .fps-m.hello { margin: 0 0 6px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hhead .fps-title { font-size: 24px; line-height: 1.4; overflow-wrap: anywhere; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hblock { border-top: 1px solid var(--fps-line); padding-top: 18px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hblock > b { font-size: 13px; font-weight: 800; letter-spacing: .04em; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hblock > b > em { font-style: normal; font-size: 12px; font-weight: 800; color: var(--fps-red-text); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hblock > .fps-btn { width: 100%; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-none { display: flex; align-items: center; gap: 12px; background: var(--fps-soft); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.7; color: var(--fps-sub); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-none .fps-m { flex: none; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-evs { display: flex; flex-direction: column; gap: 8px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-ev { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; row-gap: 10px; align-items: baseline; background: var(--fps-soft); border-radius: 12px; padding: 12px 14px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-ev > .num { font-size: 16px; font-weight: 700; color: var(--fps-red-text); line-height: 1.5; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-ev > a { font-size: 15px; font-weight: 800; color: var(--fps-ink); line-height: 1.5; overflow-wrap: anywhere; cursor: pointer; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-evb { grid-column: 1 / -1; display: flex; gap: 8px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-evb .fps-btn { flex: 1 1 0; padding: 0 8px; min-width: 0; white-space: nowrap; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-coming { gap: 0; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-coming .fps-mrow { padding: 10px 2px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-coming .fps-mrow:last-child { border-bottom: none; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hmain { padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 26px; min-width: 0; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-homecard .fps-stat { background: var(--fps-soft); border-radius: 14px; padding: 16px 18px; border: none; color: inherit; text-align: left; min-width: 0; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-homecard button.fps-stat > em { margin-left: auto; font-style: normal; font-size: 13px; font-weight: 800; color: var(--fps-red-text); white-space: nowrap; }
