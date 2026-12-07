@@ -324,6 +324,16 @@
       await fs.setDoc(ref0, data, { merge: true });
       return id;
     },
+    // 決めた面談の日時を消す（Zoomの番号は残す。同じZoomで面談した時に、議事録がこの人に入るため）
+    clearSlot: async function (id) {
+      var tid = tenantId(); if (!tid || !id || !fp().db) throw new Error('ログインの状態を確認できませんでした');
+      var fs = await import(FS_URL);
+      var ref0 = fs.doc(fp().db, 'tenants', tid, 'customers', id);
+      var cur = await fs.getDoc(ref0);
+      if (!cur.exists()) throw new Error('このお客様は台帳にまだ登録されていないため、保存できません');
+      await fs.setDoc(ref0, { confirmedSlot: fs.deleteField(), confirmedAt: fs.deleteField(), slotCancelledAt: fs.serverTimestamp(), updatedAt: fs.serverTimestamp() }, { merge: true });
+      return id;
+    },
     getCustomer: async function (id) {
       var tid = tenantId(); if (!tid || !id || !fp().db) return null;
       try {
@@ -682,7 +692,9 @@
           '<a data-open-client="' + esc(fsId(x.c)) + '" style="font-size:16px;font-weight:800;color:var(--fps-ink)">' + esc(x.c.name) + ' 様</a>' +
           (x.c.zoomUrl ? '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">' +
             '<a class="fps-btn is-main is-sm" href="' + esc(x.c.hostZoomUrl || x.c.zoomUrl) + '" target="_blank" rel="noopener">Zoomを開く</a>' +
-            '<button type="button" class="fps-btn is-quiet is-sm" data-copy="' + esc(x.c.zoomUrl) + '">URLをコピー</button></div>' : '') +
+            '<button type="button" class="fps-btn is-quiet is-sm" data-copy="' + esc(x.c.zoomUrl) + '">URLをコピー</button>' +
+            '<button type="button" class="fps-btn is-quiet is-sm" data-act="slot" data-id="' + esc(fsId(x.c)) + '">変更・取り消し</button></div>'
+            : '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button type="button" class="fps-btn is-quiet is-sm" data-act="slot" data-id="' + esc(fsId(x.c)) + '">変更・取り消し</button></div>') +
         '</div></div>';
     }).join('') : '<div class="fps-empty" data-face="sleep">今日の面談の予定はありません。<br>「Zoomで面談」で日時を決めると、ここに入ります。</div>';
     var coming = list.map(function (c) { return { c: c, at: nextSlotOf(c) }; }).filter(function (x) { return x.at && !sameDay(x.at, now) && x.at > now; }).sort(function (a, b) { return a.at - b.at; }).slice(0, 5);
@@ -707,11 +719,13 @@
           '<a data-open-client="' + esc(fsId(x.c)) + '">' + esc(x.c.name) + ' 様</a>' +
           (x.c.zoomUrl ? '<span class="fps-hs-evb"><a class="fps-btn is-main is-sm" href="' + esc(x.c.hostZoomUrl || x.c.zoomUrl) + '" target="_blank" rel="noopener">Zoomを開く</a>' +
             '<button type="button" class="fps-btn is-quiet is-sm" data-copy="' + esc(x.c.zoomUrl) + '">URLをコピー</button></span>' : '') +
+          '<button type="button" class="fps-hs-chg" data-act="slot" data-id="' + esc(fsId(x.c)) + '">日時を変える・取り消す</button>' +
           '</div>';
       }).join('') + '</div>' : '<div class="fps-hs-none">' + M('sleep', 52) + '<span>今日の面談はありません。<br>日時を決めると入ります。</span></div>';
       var comingHtml = coming.length ? '<div class="fps-hblock"><b>この先の予定</b><div class="fps-mlist fps-hs-coming">' + coming.map(function (x) {
-        return '<button type="button" class="fps-mrow" data-open-client="' + esc(fsId(x.c)) + '"><span class="fps-mrow-d num"><b>' + (x.at.getMonth() + 1) + '/' + x.at.getDate() + '</b><small>' + WD[x.at.getDay()] + ' ' + fmtTime(x.at) + '</small></span>' +
-          '<span class="fps-mrow-b"><small>Zoom</small><b>' + esc(x.c.name) + ' 様</b></span><span class="fps-mrow-go" aria-hidden="true">›</span></button>';
+        return '<div class="fps-hs-crow"><button type="button" class="fps-mrow" data-open-client="' + esc(fsId(x.c)) + '"><span class="fps-mrow-d num"><b>' + (x.at.getMonth() + 1) + '/' + x.at.getDate() + '</b><small>' + WD[x.at.getDay()] + ' ' + fmtTime(x.at) + '</small></span>' +
+          '<span class="fps-mrow-b"><small>Zoom</small><b>' + esc(x.c.name) + ' 様</b></span></button>' +
+          '<button type="button" class="fps-hs-chg is-box" data-act="slot" data-id="' + esc(fsId(x.c)) + '" aria-label="' + esc(x.c.name) + ' 様の予定を変える・取り消す">変更</button></div>';
       }).join('') + '</div></div>' : '';
       return '<div class="fps-wrap"><div class="fps-panel fps-homecard">' +
         '<aside class="fps-haside">' +
@@ -1679,7 +1693,8 @@
       if (st.tab === 'hub') {
         return '<div class="fps-wrap"><div><a data-go="customers" style="font-size:14px;font-weight:700">‹ お客様の一覧</a></div>' +
           '<section class="fps-panel fps-hub-head">' + avatar(c, 68, 28) + '<span class="fps-hub-name">' + (c.kana ? '<small>' + esc(c.kana) + '</small>' : '') + '<b>' + esc(c.name) + '<i>様</i></b>' +
-            '<small class="num">' + (last ? '前回 ' + esc(fmtDay(last)) : 'まだ面談していません') + (next ? '　次回 ' + esc(fmtDay(next) + ' ' + fmtTime(next)) : '') + '</small></span></section>' + pendBar +
+            '<small class="num">' + (last ? '前回 ' + esc(fmtDay(last)) : 'まだ面談していません') + (next ? '　次回 ' + esc(fmtDay(next) + ' ' + fmtTime(next)) : '') + '</small></span></section>' +
+          (next ? '<button type="button" class="fps-btn is-quiet" data-act="slot" style="width:100%;font-size:14px">次回の予定（' + esc((next.getMonth() + 1) + '/' + next.getDate() + ' ' + fmtTime(next)) + '）を変える・取り消す</button>' : '') + pendBar +
           '<div class="fps-hub">' +
             hubCard('data-tab="minutes"', 'read', '議事録を見る', mins.length ? mins.length + '件　いちばん新しいのは ' + esc(fmtDay(mTime(mins[0]))) : (cache[id] ? 'まだありません' : '読み込んでいます…'), 'wide') +
             hubCard('data-act="zoom"', 'laptop', 'Zoomで面談する', '案内を作って、自分のLINEで送ります', 'wide is-hot') +
@@ -1713,6 +1728,7 @@
             '<div class="fps-row"><span class="fps-sub">契約</span><span class="num" style="font-weight:700">' + kn + '件</span></div>' +
             (next ? '<div class="fps-row"><span class="fps-sub">次回</span><span class="num" style="font-weight:700;color:var(--fps-red-text)">' + esc(fmtDay(next) + ' ' + fmtTime(next)) + '</span></div>' : '') +
           '</div>' +
+          (next ? '<button type="button" class="fps-btn is-quiet is-sm" data-act="slot" style="margin-top:-8px">次回の予定を変える・取り消す</button>' : '') +
           '<b style="font-size:13px;margin-top:auto">議事録をつくる</b><button type="button" class="fps-btn is-main with-m" data-act="zoom" style="height:56px;font-size:16px">' + M('wink', 58, 'peek') + ICON.video + 'Zoomで面談</button>' +
           '<button type="button" class="fps-btn" data-act="upload" style="height:44px;font-size:14px">' + ICON.mic + '録音から作る</button>' +
           '<button type="button" class="fps-btn is-quiet" data-act="paste-transcript" style="height:44px;font-size:14px">文字起こしを貼る</button>' +
@@ -1987,6 +2003,113 @@
       });
     });
   }
+  /* ---------- Googleカレンダー（つないである人は、決めた予定が自動で入る。変えた・取り消した時も合わせる） ----------
+     つなぐ仕組みは、前からある連携（app.js の __fpEnsureGcalToken など）をそのまま使う。無い時・つないでいない時は何もしない */
+  var gcal = {
+    ready: function () { return typeof window.__fpEnsureGcalToken === 'function' && typeof window.__fpGcalInsertEvent === 'function'; },
+    token: async function () { try { return gcal.ready() ? ((await window.__fpEnsureGcalToken()) || null) : null; } catch (_) { return null; } },
+    // 前に入れた予定を消す（doc に残っている番号を見る。画面の手元の情報は古いことがあるため）
+    drop: async function (c, tk, keepDoc) {
+      try {
+        tk = tk || (await gcal.token()); if (!tk || typeof window.__fpGcalDeleteEvent !== 'function') return false;
+        var d = await api.getCustomer(fsId(c)), id = (d && d.gcalEventId) || c.gcalEventId || '';
+        if (!id) return false;
+        await window.__fpGcalDeleteEvent(tk, (d && d.gcalCalendarId) || 'primary', id);
+        c.gcalEventId = ''; c.gcalEventHtmlLink = '';
+        if (!keepDoc) { try { await api.saveCustomer(fsId(c), { gcalEventId: '', gcalEventHtmlLink: '' }, false); } catch (_) {} }
+        return true;
+      } catch (e) { console.warn('[fps] gcal delete fail:', e && e.message); return false; }
+    },
+    // 予定を入れる。つないでいない時は null、入れられなかった時は false
+    put: async function (c, at, dur, z) {
+      var tk = await gcal.token(); if (!tk) return null;
+      try {
+        await gcal.drop(c, tk, true);
+        var end = new Date(at.getTime() + (dur || 60) * 60000);
+        var desc = ['Zoom：' + z.url, z.id ? 'ミーティングID：' + z.id : '', z.pass ? 'パスコード：' + z.pass : '', '', 'ハカドルから自動で入った予定です'].filter(function (x, i) { return x || i === 3; }).join('\n');
+        var ev = await window.__fpGcalInsertEvent({ summary: '面談：' + c.name + ' 様', description: desc, location: z.url,
+          start: { dateTime: at.toISOString(), timeZone: 'Asia/Tokyo' }, end: { dateTime: end.toISOString(), timeZone: 'Asia/Tokyo' }, reminders: { useDefault: true } });
+        if (!ev || !ev.id) return false;
+        c.gcalEventId = ev.id; c.gcalEventHtmlLink = ev.htmlLink || '';
+        try { await api.saveCustomer(fsId(c), { gcalEventId: ev.id, gcalEventHtmlLink: ev.htmlLink || '', gcalCalendarId: 'primary' }, false); } catch (_) {}
+        return ev;
+      } catch (e) { console.warn('[fps] gcal insert fail:', e && e.message); return false; }
+    }
+  };
+  // 予定を入れたあとの画面に、Googleカレンダーの結果を1行で出す
+  function gcalAfter(el, c, at, dur, z) {
+    var box = $('#fps-gcal', el); if (!box || !gcal.ready()) return;
+    var set = function (html) { if (document.body.contains(box)) { box.hidden = false; box.innerHTML = html; } };
+    var run = function () {
+      set('Googleカレンダーに入れています…');
+      gcal.put(c, at, dur, z).then(function (ev) {
+        if (ev && ev.id) return set('<b>Googleカレンダーにも入れました。</b>' + (ev.htmlLink ? ' <a href="' + esc(ev.htmlLink) + '" target="_blank" rel="noopener">カレンダーで見る</a>' : ''));
+        if (ev === false) return set('Googleカレンダーには入れられませんでした。 <button type="button" class="fps-linkbtn" data-gcal="retry">もう一度</button>');
+        if (window.FP_NATIVE) return set('Googleカレンダーにも自動で入れたい時は、パソコンのブラウザでつないでください。');
+        set('Googleカレンダーにも自動で入れられます。 <button type="button" class="fps-linkbtn" data-gcal="link">Googleカレンダーにつなぐ</button>');
+      });
+    };
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-gcal]'); if (!b) return;
+      if (b.dataset.gcal === 'retry') return run();
+      if (typeof window.__fpStartGcalOauthPopup !== 'function') return;
+      set('Googleの画面で「許可」を押してください…');
+      window.__fpStartGcalOauthPopup().then(run).catch(function (err) { set('つなげませんでした（' + esc(String((err && err.message) || err).slice(0, 60)) + '）。 <button type="button" class="fps-linkbtn" data-gcal="link">もう一度</button>'); });
+    });
+    run();
+  }
+
+  // 決めた予定を直す：日時を変える／取り消す
+  function slotModal(c) {
+    var at = nextSlotOf(c); if (!at) { toast('この予定は、もう終わっています'); return; }
+    var label = (at.getMonth() + 1) + '月' + at.getDate() + '日（' + WD[at.getDay()] + '）' + fmtTime(at);
+    var d0 = new Date(Date.now() + 9 * 3600e3), today = d0.toISOString().slice(0, 10);
+    var dv = at.getFullYear() + '-' + pad(at.getMonth() + 1) + '-' + pad(at.getDate());
+    modal('<h2>' + esc(c.name) + ' 様との面談の予定</h2><p class="num" style="font-size:18px;font-weight:800;color:var(--fps-ink);margin:2px 0 0">' + esc(label) + '〜</p>' +
+      '<div id="fps-slot-pick"><div class="fps-when">' +
+        '<button type="button" class="fps-when-c" data-slot="change">' + M('read', 56) + '<span><b>日時を変える</b><small>新しい日時でZoomを用意し直します</small></span></button>' +
+        '<button type="button" class="fps-when-c" data-slot="cancel">' + M('oh', 56) + '<span><b>予定を取り消す</b><small>ハカドルの予定から消します</small></span></button>' +
+      '</div><div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-close>とじる</button></div></div>' +
+      '<div id="fps-slot-change" hidden>' +
+        '<div style="display:grid;grid-template-columns:minmax(0,1fr) 120px 110px;gap:10px;margin-top:6px">' +
+          '<label class="fps-field"><span>日にち</span><input class="fps-input" id="fps-s-date" type="date" min="' + today + '" value="' + (dv < today ? today : dv) + '"></label>' +
+          '<label class="fps-field"><span>時刻</span><input class="fps-input" id="fps-s-time" type="time" step="300" value="' + fmtTime(at) + '"></label>' +
+          '<label class="fps-field"><span>長さ</span><select class="fps-input" id="fps-s-dur"><option value="30">30分</option><option value="60" selected>60分</option><option value="90">90分</option><option value="120">120分</option></select></label>' +
+        '</div>' +
+        '<p style="margin:10px 0 0;font-size:13px;color:var(--fps-amber-text);background:var(--fps-amber-soft);border-radius:10px;padding:10px 12px">ZoomのURLが新しくなります。できた案内を、もう一度お客様に送ってください。' + (c.lineFriendId ? '<br>このお客様は公式LINEにつながっているので、公式LINEからも案内が届くことがあります。' : '') + '</p>' +
+        '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-slot="back">もどる</button><button type="button" class="fps-btn is-main" id="fps-s-go">この日時に変える</button></div>' +
+      '</div>' +
+      '<div id="fps-slot-cancel" hidden>' +
+        '<p style="margin:14px 0 0;font-size:14px;line-height:1.8">取り消すと、ホームの予定から消えます。<br>お客様への連絡は、ご自分でお願いします。Zoomのアプリに入っている予定は、そのまま残ります。</p>' +
+        '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-slot="back">もどる</button><button type="button" class="fps-btn is-main" id="fps-s-del">予定を取り消す</button></div>' +
+      '</div>', function (el) {
+      var show = function (w) {
+        $('#fps-slot-pick', el).hidden = !!w;
+        $('#fps-slot-change', el).hidden = w !== 'change'; $('#fps-slot-cancel', el).hidden = w !== 'cancel';
+      };
+      el.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-slot],[data-close],#fps-s-go,#fps-s-del'); if (!b) return;
+        if (b.hasAttribute('data-close')) return closeModal();
+        if (b.dataset.slot === 'back') return show('');
+        if (b.dataset.slot) return show(b.dataset.slot);
+        if (b.id === 'fps-s-go') {
+          var date = $('#fps-s-date', el).value, time = $('#fps-s-time', el).value, dur = parseInt($('#fps-s-dur', el).value, 10) || 60;
+          if (!date || !time) { toast('日にちと時刻を入れてください'); return; }
+          if (toDate(date + ' ' + time) && toDate(date + ' ' + time).getTime() < Date.now() - 5 * 60000) { toast('これからの日時を入れてください'); return; }
+          return scheduleZoom(c, date, time, dur);
+        }
+        if (b.id === 'fps-s-del') {
+          b.disabled = true; b.textContent = '取り消しています…';
+          api.clearSlot(fsId(c)).then(function () {
+            c.confirmedSlot = '';
+            try { lsSet('fp-crm-clients-v1', JSON.stringify(window.DUMMY_CLIENTS)); } catch (_) {}
+            closeModal(); toast(c.name + ' 様の予定を取り消しました'); render();
+            gcal.drop(c).then(function (ok) { if (ok) toast('Googleカレンダーからも消しました'); try { if (window.refreshFirestoreCustomers) window.refreshFirestoreCustomers(); } catch (_) {} });
+          }).catch(function (err) { b.disabled = false; b.textContent = '予定を取り消す'; toast('取り消せませんでした：' + ((err && err.message) || err), 5000); });
+        }
+      });
+    }, 'smile');
+  }
   function scheduleZoom(c, date, time, dur) {
     var when = toDate(date + ' ' + time);
     var label = (when.getMonth() + 1) + '月' + when.getDate() + '日（' + WD[when.getDay()] + '）' + fmtTime(when);
@@ -2001,10 +2124,12 @@
       modal('<h2>' + esc(label) + ' に予定を入れました</h2><p>① 下の案内をコピーして、自分のLINEなどで ' + esc(c.name) + ' 様に送ります。<br>② 当日は、ホームの「今日の予定」から Zoom を開けます。</p>' +
         '<div class="fps-copybox">' + esc(invite) + '</div>' +
         (d.lineSent ? '<p style="margin:12px 0 0;font-size:13px;color:var(--fps-amber-text)">公式LINEからも、このお客様に案内が送られました。</p>' : '') +
+        '<p class="fps-gcal" id="fps-gcal" hidden></p>' +
         '<div class="fps-actions" style="justify-content:stretch"><button type="button" class="fps-btn is-main" id="fps-copy-invite" style="flex:1">案内をコピー</button><button type="button" class="fps-btn is-quiet" data-close style="flex:1">とじる</button></div>' +
         '<p style="margin:14px 0 0;font-size:13px">面談が終わると、5〜15分ほどで議事録が ' + esc(c.name) + ' 様のページに入ります。</p>', function (el) {
         $('[data-close]', el).addEventListener('click', function () { closeModal(); render(); });
         $('#fps-copy-invite', el).addEventListener('click', async function () { this.textContent = (await copyText(invite)) ? 'コピーしました' : 'コピーできませんでした'; });
+        gcalAfter(el, c, when, dur, { url: d.zoomUrl, id: idLabel, pass: d.passcode || '' });
       }, 'kira');
       try { if (window.refreshFirestoreCustomers) window.refreshFirestoreCustomers(); } catch (_) {}
     }).catch(function (e) {
@@ -2185,6 +2310,7 @@
       }
       case 'toggle-full': st.showFull = !st.showFull; return render();
       case 'edit-client': return c ? clientForm(c) : null;
+      case 'slot': var sc = el.dataset.id ? findClient(el.dataset.id) : c; return sc ? slotModal(sc) : null;
       case 'toggle-transcript': st.showTranscript = !st.showTranscript; return render();
       case 'copy-minute': {
         var r = findMinute(c, st.mid); if (!r) return;

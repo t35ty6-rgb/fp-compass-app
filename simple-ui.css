@@ -787,3 +787,17 @@ html.fps-on body .shell, html.fps-on body #mbFab, html.fps-on body #mbPanel { di
 :is(#fps-root, #fps-modal-root, #fps-toast) .fps-hmain { padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 26px; min-width: 0; }
 :is(#fps-root, #fps-modal-root, #fps-toast) .fps-homecard .fps-stat { background: var(--fps-soft); border-radius: 14px; padding: 16px 18px; border: none; color: inherit; text-align: left; min-width: 0; }
 :is(#fps-root, #fps-modal-root, #fps-toast) .fps-homecard button.fps-stat > em { margin-left: auto; font-style: normal; font-size: 13px; font-weight: 800; color: var(--fps-red-text); white-space: nowrap; }
+
+/* slot-edit 20261207 */
+/* 決めた予定を直す入口（ホームのサイドバー）: 今日の予定は文字のボタン、この先の予定は行の右に「変更」 */
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-chg { grid-column: 1 / -1; justify-self: start; background: none; border: none; padding: 4px 0; min-height: 32px; font: inherit; font-size: 13px; font-weight: 700; color: var(--fps-red-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-chg.is-box { grid-column: auto; flex: none; text-decoration: none; background: var(--fps-soft); border-radius: 8px; padding: 0 12px; min-height: 36px; color: var(--fps-ink); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-crow { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--fps-line); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-crow:last-child { border-bottom: none; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-crow .fps-mrow { flex: 1; min-width: 0; border-bottom: none; }
+/* gcal 20261207 */
+/* 予定を入れたあとの「Googleカレンダー」の1行 */
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-gcal { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--fps-soft); font-size: 13px; line-height: 1.7; color: var(--fps-ink); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-gcal[hidden] { display: none; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-gcal a { font-weight: 700; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-linkbtn { background: none; border: none; padding: 4px 2px; min-height: 32px; font: inherit; font-size: 13px; font-weight: 800; color: var(--fps-red-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
