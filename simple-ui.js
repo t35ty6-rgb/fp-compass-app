@@ -102,6 +102,7 @@
   }
   function decorate(el) {
     if (!el) return;
+    try { if (el.querySelector('[data-tree]')) { drawTree(el); setTimeout(function () { drawTree(el); }, 60); if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { drawTree(el); }); } } catch (_) {}
     Array.prototype.forEach.call(el.querySelectorAll('.fps-loading'), function (n) {
       if (n.querySelector('.fps-load')) return;
       var w = n.getAttribute('data-small') ? 96 : 168;
@@ -1544,7 +1545,7 @@
   function banner(face, title, desc, extra) {
     return '<div class="fps-banner">' + M(face, 64) + '<span class="fps-banner-t">' + (title ? '<b>' + title + '</b>' : '') + '<small>' + desc + '</small></span>' + (extra || '') + '</div>';
   }
-  var REL_MORE = { grandfather_p: '祖父（父方）', grandmother_p: '祖母（父方）', grandfather_m: '祖父（母方）', grandmother_m: '祖母（母方）', grandparent: '祖父母',
+  var REL_MORE = { grandfather: '祖父', grandmother: '祖母', grandfather_p: '祖父（父方）', grandmother_p: '祖母（父方）', grandfather_m: '祖父（母方）', grandmother_m: '祖母（母方）', grandparent: '祖父母',
     father: '父', mother: '母', parent: '親', father_in_law: '義父', mother_in_law: '義母', parent_in_law: '義理の親',
     uncle_p: 'おじ（父方）', aunt_p: 'おば（父方）', uncle_m: 'おじ（母方）', aunt_m: 'おば（母方）', uncle: 'おじ', aunt: 'おば',
     elder_brother: '兄', elder_sister: '姉', younger_brother: '弟', younger_sister: '妹', sibling: 'きょうだい',
@@ -1571,12 +1572,109 @@
         '<small class="num">' + (y ? y[1] + '年生まれ' + (m.approx ? '（おおよそ）' : '') : '生年月日を入れると出ます') + '</small></div>';
     }).join('') + '<button type="button" class="fps-fam-c add" data-act="edit-client"><span aria-hidden="true">＋</span><small>' + (c.birth ? '情報を直す' : '生年月日を入れる') + '</small></button></div>';
   }
+  /* ---------- 家系図（組織図のように、世代ごとの段と線で見せる） ---------- */
+  var TREE_GEN = { grandfather: -2, grandmother: -2, grandfather_p: -2, grandmother_p: -2, grandfather_m: -2, grandmother_m: -2, grandparent: -2,
+    father: -1, mother: -1, parent: -1, father_in_law: -1, mother_in_law: -1, parent_in_law: -1,
+    self: 0, spouse: 0, elder_brother: 0, elder_sister: 0, younger_brother: 0, younger_sister: 0, sibling: 0,
+    child: 1, son_1st: 1, daughter_1st: 1, son_2nd: 1, daughter_2nd: 1, son_3rd: 1, daughter_3rd: 1, child_other: 1, child_in_law: 1,
+    grandson: 2, granddaughter: 2, grandchild: 2 };
+  function treeMember(f) {
+    var k = String(f.rel || '').toLowerCase(), a = ageOf(f.birth);
+    if (a == null && f.aiAge != null && isFinite(+f.aiAge)) a = +f.aiAge;
+    if (a == null && f.age != null && isFinite(+f.age)) a = +f.age;
+    var y = /^(\d{4})/.exec(String(f.birth || ''));
+    var sub = [];
+    if (f.aiGrade || f.grade) sub.push(String(f.aiGrade || f.grade));
+    if (f.living === 'together') sub.push('同居'); else if (f.living === 'apart') sub.push('別居');
+    if (!sub.length && y) sub.push(y[1] + '年生まれ' + (f.birthApprox ? 'ごろ' : ''));
+    return { k: k, gen: TREE_GEN.hasOwnProperty(k) ? TREE_GEN[k] : 9, rel: f.me ? 'ご本人' : relName(f), name: f.name || '', age: a, sub: sub.join('・'), note: String(f.note || '').slice(0, 22), live: f.living === 'together' ? 'together' : f.living === 'apart' ? 'apart' : '',
+      ai: !!f.addedByAI, day: f.aiMeetingDay || '', me: !!f.me, inlaw: /_in_law$/.test(k) && TREE_GEN[k] === -1 };
+  }
+  function treeCard(m, cls) {
+    var d = m.day ? toDate(m.day) : null;
+    return '<div class="fps-tc ' + cls + (m.me ? ' me' : '') + '" data-tc>' +
+      '<span class="fps-tc-top">' + (m.name ? '<span class="fps-tc-r">' + esc(m.rel) + '</span>' : '') + (m.ai ? '<span class="fps-tc-ai">議事録から' + (d ? ' ' + (d.getMonth() + 1) + '/' + d.getDate() : '') + '</span>' : '') + '</span>' +
+      '<b>' + esc(m.name || m.rel) + '</b>' +
+      '<span class="fps-tc-a num">' + (m.age != null ? '<em>' + m.age + '</em>歳' : '<small>年齢はまだ</small>') + '</span>' +
+      (m.sub ? '<small class="num">' + esc(m.sub) + '</small>' : '') +
+      (m.note ? '<small class="fps-tc-n">' + esc(m.note) + '</small>' : '') + '</div>';
+  }
+  function familyTreeHtml(c, big) {
+    var all = [treeMember({ me: 1, rel: 'self', name: c.name, birth: c.birth, birthApprox: c.birthApprox })];
+    (Array.isArray(c.family) ? c.family : []).forEach(function (f) { if (f && typeof f === 'object') all.push(treeMember(f)); });
+    // お子様は、年上から（年齢が分かる人どうしだけ入れかえる）
+    var kids = all.filter(function (m) { return m.gen === 1 && m.k !== 'child_in_law' && m.age != null; }).sort(function (a, b) { return b.age - a.age; }), ki = 0;
+    all = all.map(function (m) { return m.gen === 1 && m.k !== 'child_in_law' && m.age != null ? kids[ki++] : m; });
+    var by = function (fn) { return all.filter(fn); };
+    var gp = by(function (m) { return m.gen === -2; }), sp = by(function (m) { return m.gen === -1 && !m.inlaw; }), ip = by(function (m) { return m.gen === -1 && m.inlaw; });
+    var sib = by(function (m) { return m.gen === 0 && !m.me && m.k !== 'spouse'; }), me = by(function (m) { return m.me; }), sps = by(function (m) { return m.k === 'spouse'; });
+    var ch = by(function (m) { return m.gen === 1 && m.k !== 'child_in_law'; }), cil = by(function (m) { return m.k === 'child_in_law'; }), gc = by(function (m) { return m.gen === 2; }), other = by(function (m) { return m.gen === 9; });
+    var grp = function (id, list, cls) { return list.length ? '<div class="fps-tree-grp" data-grp="' + id + '">' + list.map(function (m) { return treeCard(m, cls); }).join('') + '</div>' : ''; };
+    var row = function (label, inner) { return inner ? '<div class="fps-tree-row"><span class="fps-tree-gl">' + label + '</span><div class="fps-tree-cells">' + inner + '</div></div>' : ''; };
+    var together = all.filter(function (m) { return m.live === 'together' || m.me; }), apart = all.filter(function (m) { return m.live === 'apart'; }), ai = all.filter(function (m) { return m.ai; });
+    var chips = '<span class="fps-chip plain">' + (all.length > 1 ? 'ご家族 ' + all.length + '人' : 'ご本人だけ') + '</span>' +
+      (together.length > 1 ? '<span class="fps-chip ok">同居 ' + together.length + '人</span>' : '') +
+      (apart.length ? '<span class="fps-chip plain">別居 ' + apart.length + '人</span>' : '') +
+      (ai.length ? '<span class="fps-chip wait">議事録から入った人 ' + ai.length + '人</span>' : '');
+    var top = '<div class="fps-tree-top">' + chips + '<button type="button" class="fps-btn is-quiet is-sm" data-act="edit-client">ご家族を直す</button></div>';
+    return (big ? '' : top) +
+      '<div class="fps-tree-scroll' + (big ? ' is-big' : '') + '"><div class="fps-tree" data-tree><svg class="fps-tree-lines" aria-hidden="true"></svg>' +
+      row('祖父母', grp('gp', gp, 'elder')) +
+      row('ご両親', grp('sp', sp, 'elder') + grp('ip', ip, 'elder')) +
+      row('ご本人', grp('sib', sib, 'side') + '<div class="fps-tree-grp" data-grp="me">' + me.concat(sps).map(function (m) { return treeCard(m, m.me ? '' : 'mate'); }).join('') + '</div>') +
+      row('お子様', grp('ch', ch, 'child') + grp('cil', cil, 'side')) +
+      row('お孫様', grp('gc', gc, 'child')) +
+      row('そのほか', grp('ot', other, 'side')) +
+      '</div></div>' + (big ? '' : '<button type="button" class="fps-tree-zoom" data-act="tree-zoom" hidden>大きく見る</button>') +
+      (!big && all.length === 1 ? '<p class="fps-tree-hint">面談でご家族の話が出ると、ここに自動で入ります。「ご家族を直す」から手で入れることもできます。</p>' : '');
+  }
+  // 家系図の線を引く（カードの場所を測って、親子・夫婦を線でつなぐ）
+  function drawTree(root) {
+    Array.prototype.forEach.call((root || document).querySelectorAll('[data-tree]'), function (t) {
+      var svg = t.querySelector('.fps-tree-lines'); if (!svg) return;
+      t.style.transform = ''; t.style.marginBottom = '';   // 測る時は、縮める前の大きさで
+      svg.setAttribute('width', 0); svg.setAttribute('height', 0);   // 前に引いた線の大きさが、幅の測り方に混ざらないように
+      var T = t.getBoundingClientRect(), W = t.scrollWidth, H = t.scrollHeight;
+      var box = function (el) { var r = el.getBoundingClientRect(); return { l: r.left - T.left, r: r.right - T.left, t: r.top - T.top, b: r.bottom - T.top, cx: (r.left + r.right) / 2 - T.left, cy: (r.top + r.bottom) / 2 - T.top }; };
+      var cards = function (id) { var g = t.querySelector('[data-grp="' + id + '"]'); return g ? Array.prototype.map.call(g.querySelectorAll('[data-tc]'), box) : []; };
+      var d = [];
+      var couple = function (a, b) { d.push('M' + a.r + ' ' + a.cy + 'H' + b.l); return { x: (a.r + b.l) / 2, y: a.cy }; };
+      // 上の点（夫婦の線のまん中 か、1人のカードの下）から、下の段の人たちへ
+      var down = function (from, kids) {
+        if (!from || !kids.length) return;
+        var top = Math.min.apply(null, kids.map(function (k) { return k.t; })), mid = Math.round((from.b + top) / 2);
+        var xs = kids.map(function (k) { return k.cx; }).concat([from.x]), l = Math.min.apply(null, xs), r = Math.max.apply(null, xs);
+        d.push('M' + from.x + ' ' + from.y + 'V' + mid); if (r - l > 1) d.push('M' + l + ' ' + mid + 'H' + r);
+        kids.forEach(function (k) { d.push('M' + k.cx + ' ' + mid + 'V' + k.t); });
+      };
+      var unit = function (list) { if (!list.length) return null; if (list.length === 1) return { x: list[0].cx, y: list[0].b, b: list[0].b }; var c = couple(list[0], list[1]); return { x: c.x, y: c.y, b: Math.max(list[0].b, list[1].b) }; };
+      var gp = cards('gp'), sp = cards('sp'), ip = cards('ip'), sib = cards('sib'), me = cards('me'), ch = cards('ch'), gc = cards('gc');
+      var self = me[0], mate = me[1];
+      if (gp.length && sp.length) down(unit(gp), [sp[0]]);
+      if (self) down(unit(sp), sib.concat([self]));
+      if (mate) down(unit(ip), [mate]);
+      if (self) down(unit(mate ? [self, mate] : [self]), ch);
+      if (ch.length && gc.length) down({ x: ch[0].cx, y: ch[0].b, b: ch[0].b }, gc);
+      svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+      svg.innerHTML = '<path d="' + d.join('') + '" fill="none" stroke="#CDBFA6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+      // 幅に入りきらない時（スマホで人数が多い時）は、全体が見えるように縮める。大きく見たい時は「大きく見る」
+      var sc = t.parentNode, zb = sc && sc.parentNode ? sc.parentNode.querySelector('.fps-tree-zoom') : null;
+      if (sc && !/is-big/.test(sc.className)) {
+        var cs = getComputedStyle(sc), avail = sc.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        var k = W > avail + 1 ? avail / W : 1;
+        if (k < 1) { t.style.transform = 'scale(' + k + ')'; t.style.marginBottom = (-(1 - k) * H) + 'px'; }
+        if (zb) zb.hidden = !(k < 0.999);
+      }
+    });
+  }
+  try { window.addEventListener('resize', function () { drawTree(document); }); } catch (_) {}
+
   function lifeHtml(c) {
     var ev = [];
     try { if (window.LifeEvents && window.LifeEvents.generate) ev = (window.LifeEvents.generate(c) || []).slice(); } catch (_) {}
     ev = ev.filter(function (e) { return e && toDate(e.date); }).sort(function (a, b) { return toDate(a.date) - toDate(b.date); });
-    var head = banner('kira', 'ご家族とこれからの節目', '生年月日とご家族、面談で聞いた話から、進学や退職の時期をならべています。') +
-      '<h3 class="fps-sub-h">ご家族</h3>' + familyHtml(c) + '<h3 class="fps-sub-h">これからの節目</h3>';
+    var head = banner('kira', 'ご家族とこれからの節目', '面談で聞いたご家族の話は、自動で家系図に入ります。進学や退職の時期もならべています。') +
+      '<h3 class="fps-sub-h">家系図</h3>' + familyTreeHtml(c) + '<h3 class="fps-sub-h">これからの節目</h3>';
     if (!ev.length) return head + '<div class="fps-empty" data-face="think">まだ節目を出せません。<br>ご本人の生年月日がわかると、自動でならびます。</div>';
     var age0 = null; try { age0 = window.LifeEvents.currentAge(c); } catch (_) {}
     var y0 = new Date().getFullYear(), year = 0, out = '';
@@ -1654,7 +1752,7 @@
     if (TABS.indexOf(st.tab) < 0) st.tab = isPhone() ? 'hub' : 'minutes';
     var mins = minutesOf(c), last = mins[0] ? mTime(mins[0]) : toDate(c.lastContact), next = nextSlotOf(c);
     var todos = []; todoGroups(c).forEach(function (g) { g.items.forEach(function (x) { todos.push(x); }); });
-    var fam = Array.isArray(c.family) ? c.family.map(function (f) { if (typeof f === 'string') return f; var a = ageOf(f.birth); return [relName(f), f.name || '', a != null ? a + '歳' : (f.age ? f.age + '歳' : '')].filter(Boolean).join(' '); }).filter(Boolean).join('・') : '';
+    var fam = Array.isArray(c.family) ? c.family.map(function (f) { if (!f) return ''; if (typeof f === 'string') return f; var a = ageOf(f.birth); return [relName(f), f.name || '', a != null ? a + '歳' : (f.age ? f.age + '歳' : '')].filter(Boolean).join(' '); }).filter(Boolean).join('・') : '';
     var kv = [['ふりがな', c.kana], ['生年月日', c.birth], ['ご家族', fam], ['お仕事', c.occupation], ['前回の面談', last ? fmtDay(last) + (mins[0] ? '　' + mGist(mins[0], 40) : '') : ''], ['メモ', c.note]]
       .filter(function (x) { return String(x[1] || '').trim(); })
       .map(function (x) { return '<div><dt>' + x[0] + '</dt><dd>' + esc(x[1]) + '</dd></div>'; }).join('');
@@ -2310,6 +2408,7 @@
       }
       case 'toggle-full': st.showFull = !st.showFull; return render();
       case 'edit-client': return c ? clientForm(c) : null;
+      case 'tree-zoom': return c ? modal('<h2>' + esc(c.name) + ' 様の家系図</h2>' + familyTreeHtml(c, true) + '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-x2>とじる</button></div>', function (el) { $('[data-x2]', el).addEventListener('click', closeModal); }) : null;
       case 'slot': var sc = el.dataset.id ? findClient(el.dataset.id) : c; return sc ? slotModal(sc) : null;
       case 'toggle-transcript': st.showTranscript = !st.showTranscript; return render();
       case 'copy-minute': {
