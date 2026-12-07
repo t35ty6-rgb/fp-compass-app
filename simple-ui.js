@@ -210,9 +210,61 @@
     }
     return t;
   }
+  /* ---------- 消した議事録の印（どこから読み込んだ分でも、一覧に出さない） ----------
+     議事録は 3 か所（最近の一覧・お客様ごとのくわしい版・保管庫）から来る。保管庫の分は消すときに別の場所へ移し、
+     ほかの 2 か所の分は、この印に当てはまるものを画面に出さない。印は事務所ごとに保管庫に置く（どの端末でも同じ） */
+  var tomb = { list: [], map: {} };
+  var GONE_SPAN = 36 * 3600 * 1000;   // 同じZoomの番号でも、日がちがえば別の面談
+  function tombLs() { return 'fp-simple-gone:' + tenantId(); }
+  function tombKeys(r) {
+    var out = [], add = function (p, v) { v = String(v == null ? '' : v); if (v && out.indexOf(p + v) < 0) out.push(p + v); };
+    add('b:', r.bookingTs); add('z:', r.zoomMeetingId); add('d:', r._fsMeetingDocId); add('d:', r._fsDocId);
+    if (!r.bookingTs) add('t:', r.ts || r.createdAt);
+    return out;
+  }
+  function tombSet(list) {
+    tomb.list = (Array.isArray(list) ? list : []).filter(function (t) { return t && Array.isArray(t.keys) && t.keys.length; });
+    tomb.map = {};
+    tomb.list.forEach(function (t) { t.keys.forEach(function (k) { (tomb.map[k] = tomb.map[k] || []).push({ cid: String(t.customerId || ''), when: Number(t.when) || 0, who: String(t.who || '') }); }); });
+    lsSet(tombLs(), JSON.stringify(tomb.list.map(function (t) { return { id: t.id || '', keys: t.keys, customerId: t.customerId || '', when: Number(t.when) || 0, who: t.who || '' }; })));
+    // もう読み込んである分からも外す
+    var k;
+    for (k in cache) { if (cache[k]) cache[k] = cache[k].filter(function (r) { return !isGone(r, k); }); }
+    for (k in stash) { if (stash[k]) stash[k] = stash[k].filter(function (r) { return !isGone(r, k); }); }
+  }
+  function isGone(r, cid) {
+    if (!tomb.list.length || !r) return false;
+    var keys = tombKeys(r), i, j, own, mine = cid || r._cid || '';
+    for (i = 0; i < keys.length; i++) {
+      own = tomb.map[keys[i]]; if (!own) continue;
+      for (j = 0; j < own.length; j++) {
+        // Zoomの番号・保管庫の番号で当たったときは、日時も近いことを確かめる（同じZoomを別の日に使った議事録まで消さない）
+        if (keys[i].charAt(0) !== 'b' && keys[i].charAt(0) !== 't' && own[j].when) { var d = mTime(r); if (d && Math.abs(d.getTime() - own[j].when) > GONE_SPAN) continue; }
+        // お客様が決まっていない議事録は、「だれの」まで同じものだけ（同じ時刻の議事録が別のお客様にもあるため）
+        if (!own[j].cid) { if (whoOf(r) === own[j].who) return true; continue; }
+        if (mine) { if (mine === own[j].cid) return true; continue; }
+        var c = findClient(own[j].cid); if (c && belongs(r, c)) return true;
+      }
+    }
+    return false;
+  }
+  // 開いた直後に出す「前回の一覧」の中に、消した議事録が残っていたら外す
+  function snapGone(x) {
+    if (!tomb.list.length || !x) return false;
+    return tomb.list.some(function (t) { return String(t.customerId || '') === String(x.cid || '') && t.keys.some(function (k) { return k.slice(2) === String(x.key); }); });
+  }
+  var tombTries = 0;
+  function loadTombs() {
+    if (!tomb.list.length) { try { var l = JSON.parse(lsGet(tombLs()) || '[]'); if (Array.isArray(l) && l.length) tombSet(l); } catch (_) {} }
+    return api.tombs().then(function (list) {
+      if (!list) { if (++tombTries < 8) setTimeout(loadTombs, 2500); return; }
+      var had = tomb.list.length; tombSet(list);
+      if ((had || list.length) && mounted && !$('.fps-modal-bg')) render();
+    });
+  }
   function liveMinutes() {
     var live = window.LineAppLiveData || {};
-    return (Array.isArray(live.ai_results) ? live.ai_results : []).filter(function (r) { return r && r.deleted !== true && (r.summary || r.transcript_summary || r.transcript || r._transcriptStripped); });
+    return (Array.isArray(live.ai_results) ? live.ai_results : []).filter(function (r) { return r && r.deleted !== true && (r.summary || r.transcript_summary || r.transcript || r._transcriptStripped) && !isGone(r); });
   }
   // 一覧に出す議事録：お客様ごとに読み込んだ分と、最近の分を合わせる。だれのものか分からない議事録は orphans に分ける
   function allMinutes() {
@@ -302,6 +354,63 @@
           };
         }).filter(function (r) { return !r.deleted; });
       } catch (e) { console.warn('[fps] meetings read fail:', e && e.message); return []; }
+    },
+    // 消した議事録の印を読む
+    tombs: async function () {
+      var tid = tenantId(); if (!tid || !fp().db) return null;
+      try {
+        var fs = await import(FS_URL);
+        var snap = await fs.getDocs(fs.collection(fp().db, 'tenants', tid, 'minute_tombstones'));
+        return snap.docs.map(function (d) { var x = d.data() || {}; return { id: d.id, keys: Array.isArray(x.keys) ? x.keys : [], customerId: x.customerId || '', when: Number(x.when) || 0, who: x.who || '', moved: Array.isArray(x.moved) ? x.moved : [], title: x.title || '' }; });
+      } catch (e) { console.warn('[fps] tombstones read fail:', e && e.message); return null; }
+    },
+    // 議事録を消す：保管庫にある分は「消したもの置き場」（meetings_trash）へ移し、印を付ける。ひとまとめに書くので、途中で止まっても半端にならない
+    deleteMinute: async function (info) {
+      var tid = tenantId(); if (!tid || !fp().db) throw new Error('ログインの状態を確認できませんでした');
+      var fs = await import(FS_URL), db = fp().db, batch = fs.writeBatch(db), moved = [];
+      if (info.cid) {
+        var base = 'tenants/' + tid + '/customers/' + info.cid;
+        var snap = await fs.getDocs(fs.collection(db, base + '/meetings'));
+        snap.docs.forEach(function (d) {
+          var md = d.data() || {};
+          var start = md.zoomStartTime || (md.createdAt && md.createdAt.toDate ? md.createdAt.toDate().toISOString() : '');
+          var bk = md.bookingTs || start || ('fs-' + d.id);
+          var hit = !!info.bookingTs && bk === info.bookingTs;
+          // 保管庫の番号・Zoomの番号で当たったときは、日時も近いことを確かめる（同じZoomを別の日に使った議事録まで動かさない）
+          if (!hit && ((info.ids || []).indexOf(d.id) >= 0 || (info.zoomMeetingId && String(md.zoomMeetingId || '') === String(info.zoomMeetingId)))) {
+            var at = toDate(md.ts || start);
+            hit = !info.when || !at || Math.abs(at.getTime() - info.when) <= GONE_SPAN;
+          }
+          if (!hit) return;
+          batch.set(fs.doc(db, base + '/meetings_trash/' + d.id), Object.assign({}, md, { trashedAt: fs.serverTimestamp() }));
+          batch.delete(d.ref);
+          moved.push(d.id);
+        });
+      }
+      var u = fp().auth && fp().auth.currentUser;
+      var tref = fs.doc(fs.collection(db, 'tenants', tid, 'minute_tombstones'));
+      batch.set(tref, { keys: info.keys, customerId: info.cid || '', when: info.when || 0, who: info.who || '', title: String(info.title || '').slice(0, 80), moved: moved, deletedAt: fs.serverTimestamp(), deletedBy: (u && u.uid) || '' });
+      await batch.commit();
+      return { id: tref.id, keys: info.keys, customerId: info.cid || '', when: info.when || 0, who: info.who || '', moved: moved, title: info.title || '' };
+    },
+    // 消した議事録を元に戻す：置き場から戻して、印を外す
+    restoreMinute: async function (t) {
+      var tid = tenantId(); if (!tid || !fp().db) throw new Error('ログインの状態を確認できませんでした');
+      var fs = await import(FS_URL), db = fp().db, batch = fs.writeBatch(db);
+      if (t.customerId) {
+        var base = 'tenants/' + tid + '/customers/' + t.customerId;
+        for (var i = 0; i < (t.moved || []).length; i++) {
+          var ref = fs.doc(db, base + '/meetings_trash/' + t.moved[i]);
+          var d = await fs.getDoc(ref);
+          if (!d.exists()) continue;
+          var md = Object.assign({}, d.data()); delete md.trashedAt;
+          batch.set(fs.doc(db, base + '/meetings/' + t.moved[i]), md);
+          batch.delete(ref);
+        }
+      }
+      if (t.id) batch.delete(fs.doc(db, 'tenants', tid, 'minute_tombstones', t.id));
+      await batch.commit();
+      return true;
     },
     call: async function (name, data) {
       var f = await import(FN_URL);
@@ -399,11 +508,11 @@
         return true;
       });
       if (learned) ownerIdx.n = -1;
-      cache[id] = mergeMinutes([mine, res[1], liveMinutes().filter(function (r) { return belongs(r, c, idsOf(c)); })]);
+      cache[id] = mergeMinutes([mine, res[1], liveMinutes().filter(function (r) { return belongs(r, c, idsOf(c)); })]).filter(function (r) { return !isGone(r, id); });
       cache[id].forEach(function (r) { r._cid = id; });
       stash[id] = null; stashPut(id, cache[id]);
       return cache[id];
-    }).catch(function () { cache[id] = mergeMinutes([fromLive]); return cache[id]; });
+    }).catch(function () { cache[id] = mergeMinutes([fromLive]).filter(function (r) { return !isGone(r, id); }); return cache[id]; });
     return loading[id];
   }
   var stash = {};   // 端末に覚えてある分（開いた瞬間に出す用）
@@ -425,7 +534,7 @@
     if (id in stash) return stash[id];
     var list = null;
     try { var raw = localStorage.getItem(stashKey(id)); if (raw) { list = JSON.parse(raw); if (!Array.isArray(list)) list = null; } } catch (_) { list = null; }
-    if (list) list.forEach(function (r) { r._cid = id; r._stale = true; });
+    if (list) { list.forEach(function (r) { r._cid = id; r._stale = true; }); list = list.filter(function (r) { return !isGone(r, id); }); }
     stash[id] = list;
     return list;
   }
@@ -439,7 +548,7 @@
   }
 
   /* ---------- 画面の状態 ---------- */
-  var st = { view: 'home', cid: '', mid: '', q: '', mq: '', tab: 'minutes', office: '', showTranscript: false, showFull: false };
+  var st = { view: 'home', cid: '', mid: '', q: '', mq: '', tab: 'minutes', office: '', showTranscript: false, showFull: false, cf: '', hl: '' };
   var root = null, mounted = false;
 
   function parseHash() {
@@ -481,9 +590,14 @@
     return '<span class="fps-avatar" style="width:' + size + 'px;height:' + size + 'px;font-size:' + font + 'px">' +
       (pic ? '<img src="' + esc(pic) + '" alt="" onerror="this.remove()">' : '') + (pic ? '' : ch) + '</span>';
   }
-  function toast(msg, ms) {
+  function toast(msg, ms, act) {
     var old = $('.fps-toast'); if (old) old.remove();
     var t = document.createElement('div'); t.className = 'fps-toast'; t.id = 'fps-toast'; t.setAttribute('role', 'status'); t.innerHTML = M(/できません|すぎ|入れてください|準備中/.test(msg) ? 'oh' : 'smile', 34) + '<span>' + esc(msg) + '</span>';
+    if (act) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'fps-linkbtn'; b.id = 'fps-toast-act'; b.textContent = act.label;
+      b.addEventListener('click', function () { t.remove(); act.fn(); });
+      t.appendChild(b); t.classList.add('has-act');
+    }
     document.body.appendChild(t);
     setTimeout(function () { t.remove(); }, ms || 3200);
   }
@@ -630,14 +744,15 @@
     '手入力': '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16 5l3 3L8 19z"/></svg>'
   };
   function kindChip(k) { return '<span class="fps-mr-kind k-' + ({ '録音': 'rec', 'Zoom': 'zoom', '手入力': 'memo' }[k] || 'rec') + '">' + (KIND_IC[k] || '') + esc(k) + '</span>'; }
-  function minuteRow(r, c, withName) {
+  function minuteRow(r, c, withName, toClient) {
     var d = mTime(r), k = mKind(r), title = mTitle(r), tasks = mTasks(r);
     var gist = mGist(r, 70);
     if (title === '面談の記録' && gist) { title = gist.replace(/[。．.]\s*$/, ''); gist = ''; }
     if (gist && (gist.indexOf(title) === 0 || title.indexOf(gist.slice(0, 20)) === 0)) gist = '';
     var fresh = d && Date.now() - d.getTime() < 36 * 3600000;
     var nm = c ? c.name : (String(r.customerName || '').trim() && String(r.customerName).trim() !== 'お客様' ? r.customerName : '');
-    return '<button type="button" class="fps-mrow is-rich" data-open-minute="' + esc(c ? fsId(c) : '') + '" data-mid="' + esc(mKey(r) + (c ? '' : '~~' + whoOf(r))) + '">' +
+    // toClient: ホームから。まずお客様のページ（議事録の一覧）を開き、押した議事録に印を付ける。お客様の決まっていない議事録は、そのまま開く
+    return '<button type="button" class="fps-mrow is-rich" ' + (toClient && c ? 'data-open-client="' + esc(fsId(c)) + '" data-tab-to="minutes" data-hl="' + esc(mKey(r)) + '"' : 'data-open-minute="' + esc(c ? fsId(c) : '') + '" data-mid="' + esc(mKey(r) + (c ? '' : '~~' + whoOf(r))) + '"') + '>' +
       dayTile(d) +
       '<span class="fps-mr-body">' +
         '<span class="fps-mr-top">' +
@@ -653,7 +768,7 @@
   function minuteCard(r, c) {
     var d = mTime(r), tasks = mTasks(r);
     var kc = asArray(r.key_concerns).map(function (x) { return typeof x === 'string' ? x : (x.text || x.title || ''); }).filter(Boolean).slice(0, 2);
-    return '<li class="fps-tl-item"><button type="button" class="fps-tl-card" data-open-minute="' + esc(fsId(c)) + '" data-mid="' + esc(mKey(r)) + '">' +
+    return '<li class="fps-tl-item"><button type="button" class="fps-tl-card' + (st.hl && st.hl === mKey(r) ? ' is-hl' : '') + '" data-open-minute="' + esc(fsId(c)) + '" data-mid="' + esc(mKey(r)) + '">' +
       '<span class="fps-tl-date num">' + (d ? '<b>' + (d.getMonth() + 1) + '/' + d.getDate() + '</b><small>' + WD[d.getDay()] + '曜 ' + fmtTime(d) + '</small>' : '<b>—</b>') + '</span>' +
       '<span class="fps-tl-body">' +
         '<span class="fps-tl-meta"><span class="fps-chip plain">' + esc(mKind(r)) + '</span>' + (r.zoomDurationMin ? '<span class="fps-chip plain num">' + esc(r.zoomDurationMin) + '分</span>' : '') +
@@ -682,7 +797,7 @@
     var ready = recentReady();
     var nShow = isWide() ? 8 : 6;   // 広い画面は、サイドバーと高さがそろうように少し多めに出す
     var recent = ready ? allMinutes().list.slice(0, nShow) : [];
-    var snap = ready ? [] : readSnap().slice(0, nShow);
+    var snap = ready ? [] : readSnap().filter(function (x) { return !snapGone(x); }).slice(0, nShow);
     var u = fp().auth && fp().auth.currentUser;
     var hello = (u && u.displayName) ? 'こんにちは、' + esc(u.displayName.split(/\s+/)[0]) + 'さん' : 'ホーム';
 
@@ -700,14 +815,15 @@
     }).join('') : '<div class="fps-empty" data-face="sleep">今日の面談の予定はありません。<br>「Zoomで面談」で日時を決めると、ここに入ります。</div>';
     var coming = list.map(function (c) { return { c: c, at: nextSlotOf(c) }; }).filter(function (x) { return x.at && !sameDay(x.at, now) && x.at > now; }).sort(function (a, b) { return a.at - b.at; }).slice(0, 5);
     if (coming.length) todayHtml += '<h3 class="fps-sub-h" style="margin-top:22px">この先の予定</h3><div class="fps-mlist">' + coming.map(function (x) {
-      return '<button type="button" class="fps-mrow" data-open-client="' + esc(fsId(x.c)) + '"><span class="fps-mrow-d num"><b>' + (x.at.getMonth() + 1) + '/' + x.at.getDate() + '</b><small>' + WD[x.at.getDay()] + ' ' + fmtTime(x.at) + '</small></span>' +
-        '<span class="fps-mrow-b"><small>Zoom</small><b>' + esc(x.c.name) + ' 様</b></span><span class="fps-mrow-go" aria-hidden="true">›</span></button>';
+      return '<div class="fps-hs-crow"><button type="button" class="fps-mrow" data-open-client="' + esc(fsId(x.c)) + '"><span class="fps-mrow-d num"><b>' + (x.at.getMonth() + 1) + '/' + x.at.getDate() + '</b><small>' + WD[x.at.getDay()] + ' ' + fmtTime(x.at) + '</small></span>' +
+        '<span class="fps-mrow-b"><small>Zoom</small><b>' + esc(x.c.name) + ' 様</b></span></button>' +
+        '<button type="button" class="fps-hs-chg is-box" data-act="slot" data-id="' + esc(fsId(x.c)) + '" aria-label="' + esc(x.c.name) + ' 様の予定を変える・取り消す">変更・取消</button></div>';
     }).join('') + '</div>';
 
-    var rows = pend.map(pendingRow).join('') + recent.map(function (r) { return minuteRow(r, clientOfMinute(r), true); }).join('') +
+    var rows = pend.map(pendingRow).join('') + recent.map(function (r) { return minuteRow(r, clientOfMinute(r), true, true); }).join('') +
       snap.map(function (x) {            // 前回の一覧をすぐ出しておく（新しい分は読み終わったら入れ替わる）
         var c = findClient(x.cid), d = x.ts ? new Date(x.ts) : null;
-        return '<button type="button" class="fps-mrow" data-open-minute="' + esc(x.cid) + '" data-mid="' + esc(x.key) + '">' +
+        return '<button type="button" class="fps-mrow" ' + (c ? 'data-open-client="' + esc(x.cid) + '" data-tab-to="minutes" data-hl="' + esc(x.key) + '"' : 'data-open-minute="' + esc(x.cid) + '" data-mid="' + esc(x.key) + '"') + '>' +
           '<span class="fps-mrow-d num">' + (d ? '<b>' + (d.getMonth() + 1) + '/' + d.getDate() + '</b><small>' + WD[d.getDay()] + ' ' + fmtTime(d) + '</small>' : '<b>—</b>') + '</span>' +
           '<span class="fps-mrow-b"><small>' + (c ? esc(c.name) + ' 様' : '') + ' ・ ' + esc(x.kind || '') + '</small><b>' + esc(x.t || '面談の記録') + '</b></span><span class="fps-mrow-go" aria-hidden="true">›</span></button>';
       }).join('');
@@ -726,7 +842,7 @@
       var comingHtml = coming.length ? '<div class="fps-hblock"><b>この先の予定</b><div class="fps-mlist fps-hs-coming">' + coming.map(function (x) {
         return '<div class="fps-hs-crow"><button type="button" class="fps-mrow" data-open-client="' + esc(fsId(x.c)) + '"><span class="fps-mrow-d num"><b>' + (x.at.getMonth() + 1) + '/' + x.at.getDate() + '</b><small>' + WD[x.at.getDay()] + ' ' + fmtTime(x.at) + '</small></span>' +
           '<span class="fps-mrow-b"><small>Zoom</small><b>' + esc(x.c.name) + ' 様</b></span></button>' +
-          '<button type="button" class="fps-hs-chg is-box" data-act="slot" data-id="' + esc(fsId(x.c)) + '" aria-label="' + esc(x.c.name) + ' 様の予定を変える・取り消す">変更</button></div>';
+          '<button type="button" class="fps-hs-chg is-box" data-act="slot" data-id="' + esc(fsId(x.c)) + '" aria-label="' + esc(x.c.name) + ' 様の予定を変える・取り消す">変更・取消</button></div>';
       }).join('') + '</div></div>' : '';
       return '<div class="fps-wrap"><div class="fps-panel fps-homecard">' +
         '<aside class="fps-haside">' +
@@ -776,16 +892,94 @@
       '</div></div>';
   }
 
+  /* ---------- お客様のタグ（自分で付ける札）と、状態（自動で付く札） ---------- */
+  var LABEL_PRESETS = ['NISA', 'iDeCo', '生命保険', '医療保険', '学資保険', '住宅ローン', '投資信託', '老後資金', '教育資金', '相続'];
+  var labelMem = {};   // fsId -> [] （保存した直後は、こちらを先に見る）
+  function cleanLabels(a) {
+    var out = [];
+    (Array.isArray(a) ? a : []).forEach(function (x) { var t = String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, 12); if (t && out.indexOf(t) < 0 && out.length < 8) out.push(t); });
+    return out;
+  }
+  function labelsOf(c) {
+    var id = fsId(c);
+    if (labelMem[id]) return labelMem[id];
+    if (Array.isArray(c.labels)) return cleanLabels(c.labels);
+    var raw = (Array.isArray(window._fpFirestoreCustomers) ? window._fpFirestoreCustomers : []).filter(function (d) { return d && (d.docId === id || d.id === id); })[0];
+    return cleanLabels(raw && raw.labels);
+  }
+  function allLabels() {
+    var n = {};
+    clients().forEach(function (c) { labelsOf(c).forEach(function (t) { n[t] = (n[t] || 0) + 1; }); });
+    return Object.keys(n).sort(function (a, b) { return n[b] - n[a] || a.localeCompare(b, 'ja'); }).map(function (t) { return { t: t, n: n[t] }; });
+  }
+  // 状態: 予定あり／まだ面談なし／最近会った（30日以内）／しばらく会っていない（90日より前）
+  function statusOf(x) {
+    if (x.next) return { key: 'plan', label: '予定あり', cls: 'ok' };
+    if (!x.last) return { key: 'new', label: 'まだ面談なし', cls: 'plain' };
+    var days = (Date.now() - x.last.getTime()) / 86400000;
+    if (days <= 30) return { key: 'recent', label: '最近会った', cls: 'new' };
+    if (days > 90) return { key: 'long', label: 'しばらく会っていない', cls: 'wait' };
+    return { key: '', label: '', cls: '' };
+  }
+  function labelForm(c) {
+    var cur = labelsOf(c).slice();
+    var pool = []; LABEL_PRESETS.concat(allLabels().map(function (x) { return x.t; })).concat(cur).forEach(function (t) { if (pool.indexOf(t) < 0) pool.push(t); });
+    var chips = function () { return pool.map(function (t) { return '<button type="button" class="fps-lab' + (cur.indexOf(t) >= 0 ? ' on' : '') + '" data-lab="' + esc(t) + '" aria-pressed="' + (cur.indexOf(t) >= 0) + '">' + esc(t) + '</button>'; }).join(''); };
+    modal('<h2>' + esc(c.name) + ' 様のタグ</h2><p>相談の内容や、入っている商品を押してください。お客様の一覧で、タグごとにしぼりこめます。</p>' +
+      '<div class="fps-labs" id="fps-lab-pool">' + chips() + '</div>' +
+      '<div style="display:flex;gap:8px;margin-top:14px"><label style="flex:1;min-width:0"><span class="fps-sr">新しいタグ</span><input class="fps-input" id="fps-lab-new" type="text" maxlength="12" placeholder="新しいタグ（12文字まで）"></label><button type="button" class="fps-btn is-quiet" id="fps-lab-add">足す</button></div>' +
+      '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-close>やめる</button><button type="button" class="fps-btn is-main" id="fps-lab-save">保存する</button></div>', function (el) {
+      var add = function () {
+        var t = cleanLabels([$('#fps-lab-new', el).value])[0]; if (!t) return;
+        if (pool.indexOf(t) < 0) pool.push(t);
+        if (cur.indexOf(t) < 0) { if (cur.length >= 8) { toast('タグは8つまでです'); return; } cur.push(t); }
+        $('#fps-lab-new', el).value = ''; $('#fps-lab-pool', el).innerHTML = chips();
+      };
+      el.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-lab],[data-close],#fps-lab-add,#fps-lab-save'); if (!b) return;
+        if (b.hasAttribute('data-close')) return closeModal();
+        if (b.id === 'fps-lab-add') return add();
+        if (b.dataset.lab) {
+          var t = b.dataset.lab, i = cur.indexOf(t);
+          if (i >= 0) cur.splice(i, 1); else { if (cur.length >= 8) { toast('タグは8つまでです'); return; } cur.push(t); }
+          $('#fps-lab-pool', el).innerHTML = chips(); return;
+        }
+        if (b.id === 'fps-lab-save') {
+          add();
+          var next = cleanLabels(cur);
+          b.disabled = true; b.textContent = '保存しています…';
+          api.saveCustomer(fsId(c), { labels: next }, false).then(function () {
+            labelMem[fsId(c)] = next; c.labels = next;
+            try { lsSet('fp-crm-clients-v1', JSON.stringify(window.DUMMY_CLIENTS)); } catch (_) {}
+            closeModal(); toast('タグを保存しました'); render();
+          }).catch(function (err) { b.disabled = false; b.textContent = '保存する'; toast('保存できませんでした：' + ((err && err.message) || err), 5000); });
+        }
+      });
+      $('#fps-lab-new', el).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+    }, 'smile');
+  }
+  function labelChips(c) { return labelsOf(c).map(function (t) { return '<span class="fps-lab is-s">' + esc(t) + '</span>'; }).join(''); }
+
   function viewCustomers() {
     if (booting()) return bootView();
     var q = st.q.trim().toLowerCase();
-    var list = clients().map(function (c) { return { c: c, last: lastMeetingOf(c), next: nextSlotOf(c) }; })
-      .filter(function (x) { return !q || String(x.c.name).toLowerCase().indexOf(q) >= 0 || String(x.c.kana || '').toLowerCase().indexOf(q) >= 0; })
+    var all = clients().map(function (c) { var x = { c: c, last: lastMeetingOf(c), next: nextSlotOf(c) }; x.st = statusOf(x); x.labs = labelsOf(c); return x; });
+    // しぼりこみ（状態・タグ）。当てはまる人がいなくなったタグは、えらんでいない扱いに戻す
+    var labs = allLabels(), cf = st.cf || '';
+    if (cf.indexOf('l:') === 0 && !labs.some(function (l) { return 'l:' + l.t === cf; })) cf = st.cf = '';
+    var cnt = function (k) { return all.filter(function (x) { return x.st.key === k; }).length; };
+    var fbtn = function (key, label, n) { return n || key === '' ? '<button type="button" class="fps-fchip' + (cf === key ? ' on' : '') + '" data-cf="' + esc(key) + '" aria-pressed="' + (cf === key) + '">' + esc(label) + '<em class="num">' + n + '</em></button>' : ''; };
+    var filters = '<div class="fps-fbar" id="fps-cf">' + fbtn('', 'すべて', all.length) + fbtn('s:plan', '予定あり', cnt('plan')) + fbtn('s:recent', '最近会った', cnt('recent')) + fbtn('s:long', 'しばらく会っていない', cnt('long')) + fbtn('s:new', 'まだ面談なし', cnt('new')) +
+      labs.map(function (l) { return fbtn('l:' + l.t, l.t, l.n); }).join('') + '</div>';
+    var list = all
+      .filter(function (x) { return !cf || (cf.indexOf('s:') === 0 ? x.st.key === cf.slice(2) : x.labs.indexOf(cf.slice(2)) >= 0); })
+      .filter(function (x) { return !q || String(x.c.name).toLowerCase().indexOf(q) >= 0 || String(x.c.kana || '').toLowerCase().indexOf(q) >= 0 || x.labs.some(function (t) { return t.toLowerCase().indexOf(q) >= 0; }); })
       .sort(function (a, b) { return (b.last ? b.last.getTime() : 0) - (a.last ? a.last.getTime() : 0) || String(a.c.name).localeCompare(String(b.c.name), 'ja'); });
     var rows = list.map(function (x) {
+      var tagRow = (x.st.key && x.st.key !== 'plan' && x.st.key !== 'new' ? '<span class="fps-chip ' + x.st.cls + '">' + x.st.label + '</span>' : '') + labelChips(x.c);
       return '<tr class="click" data-open-client="' + esc(fsId(x.c)) + '">' +
         '<td style="width:60px">' + avatar(x.c, 42, 17) + '</td>' +
-        '<td><b style="font-size:16px">' + esc(x.c.name) + '</b>' + (x.c.kana ? '<span class="lead" style="font-size:12px">' + esc(x.c.kana) + '</span>' : '') + '</td>' +
+        '<td><b style="font-size:16px">' + esc(x.c.name) + '</b>' + (x.c.kana ? '<span class="lead" style="font-size:12px">' + esc(x.c.kana) + '</span>' : '') + (tagRow ? '<span class="fps-ctags">' + tagRow + '</span>' : '') + '</td>' +
         '<td class="num">' + (x.next ? '<span class="fps-chip ok">次回 ' + esc(fmtDay(x.next) + ' ' + fmtTime(x.next)) + '</span>' : (x.last ? '<span class="fps-sub">前回 ' + esc(fmtDay(x.last)) + '</span>' : '<span class="fps-chip plain">まだ面談していません</span>')) + '</td>' +
         '<td style="width:40px;text-align:right;color:var(--fps-sub);font-size:20px" aria-hidden="true">›</td></tr>';
     }).join('');
@@ -794,10 +988,10 @@
         '<label style="flex:1 1 240px;max-width:360px"><span class="fps-sr">名前でさがす</span>' +
           '<input id="fps-q" class="fps-input" type="search" placeholder="名前でさがす" value="' + esc(st.q) + '"></label>' +
         '<button type="button" class="fps-btn is-main" data-act="new-client">' + ICON.plus + '新しいお客様</button>' +
-      '</div>' +
+      '</div>' + (all.length ? filters : '') +
       '<section class="fps-panel" style="padding:10px 18px 14px">' +
         (rows ? '<div class="fps-table-wrap"><table class="fps-table" style="min-width:480px"><tbody id="fps-clist">' + rows + '</tbody></table></div>'
-              : '<div class="fps-empty">' + (q ? '「' + esc(st.q) + '」に当てはまるお客様がいません。' : 'まだお客様がいません。<br>「新しいお客様」から登録できます。') + '</div>') +
+              : '<div class="fps-empty">' + (q ? '「' + esc(st.q) + '」に当てはまるお客様がいません。' : cf ? 'このしぼりこみに当てはまるお客様がいません。' : 'まだお客様がいません。<br>「新しいお客様」から登録できます。') + '</div>') +
       '</section></div>';
   }
 
@@ -1792,6 +1986,7 @@
         return '<div class="fps-wrap"><div><a data-go="customers" style="font-size:14px;font-weight:700">‹ お客様の一覧</a></div>' +
           '<section class="fps-panel fps-hub-head">' + avatar(c, 68, 28) + '<span class="fps-hub-name">' + (c.kana ? '<small>' + esc(c.kana) + '</small>' : '') + '<b>' + esc(c.name) + '<i>様</i></b>' +
             '<small class="num">' + (last ? '前回 ' + esc(fmtDay(last)) : 'まだ面談していません') + (next ? '　次回 ' + esc(fmtDay(next) + ' ' + fmtTime(next)) : '') + '</small></span></section>' +
+          '<div class="fps-tagbox is-phone"><div class="fps-tagbox-l">' + labelChips(c) + '<button type="button" class="fps-lab is-add" data-act="labels">＋ タグを付ける</button></div></div>' +
           (next ? '<button type="button" class="fps-btn is-quiet" data-act="slot" style="width:100%;font-size:14px">次回の予定（' + esc((next.getMonth() + 1) + '/' + next.getDate() + ' ' + fmtTime(next)) + '）を変える・取り消す</button>' : '') + pendBar +
           '<div class="fps-hub">' +
             hubCard('data-tab="minutes"', 'read', '議事録を見る', mins.length ? mins.length + '件　いちばん新しいのは ' + esc(fmtDay(mTime(mins[0]))) : (cache[id] ? 'まだありません' : '読み込んでいます…'), 'wide') +
@@ -1819,7 +2014,7 @@
             '<span class="fps-name">' + esc(c.name) + '<small>様</small></span>' +
             '<button type="button" class="fps-btn is-quiet is-sm" data-act="edit-client" style="margin-top:6px">お客様の情報を直す</button>' +
           '</div>' +
-          (tags ? '<div class="fps-block"><b>タグ</b><div style="display:flex;gap:6px;flex-wrap:wrap">' + tags + '</div></div>' : '') +
+          '<div class="fps-tagbox"><b>タグ</b><div class="fps-tagbox-l">' + labelChips(c) + tags + '<button type="button" class="fps-lab is-add" data-act="labels">＋ タグを付ける</button></div></div>' +
           '<div class="fps-block"><b>面談</b>' +
             '<div class="fps-row"><span class="fps-sub">これまで</span><span class="num" style="font-weight:700">' + mins.length + '回</span></div>' +
             '<div class="fps-row"><span class="fps-sub">前回</span><span class="num" style="font-weight:700">' + esc(last ? fmtDay(last) : 'まだ') + '</span></div>' +
@@ -1917,6 +2112,7 @@
             '<button type="button" class="fps-btn" data-act="report-pdf">報告書（PDF）にする</button>' +
             '<button type="button" class="fps-btn" data-act="copy-minute">要点をコピーする</button>' +
             '<button type="button" class="fps-btn is-quiet" data-act="edit-minute">内容を直す</button>' +
+            '<button type="button" class="fps-delbtn" data-act="del-minute">この議事録を消す</button>' +
             '<p class="fps-sub" style="margin:0;font-size:13px">報告文は、日時・お客様・要点・次にやることを報告の形にならべたものです。コピーして、メールや社内チャットに貼れます。</p></section>' +
         '</aside></div></div>';
   }
@@ -2361,6 +2557,40 @@
     }, 'idea');
   }
 
+  // 議事録を消す（たしかめてから）。消したあと少しの間は「元に戻す」が押せる
+  function delMinute(r, c) {
+    var d = mTime(r), cid = c ? fsId(c) : '';
+    modal('<h2>この議事録を消しますか？</h2>' +
+      '<div class="fps-delbox"><b>' + esc(mTitle(r)) + '</b><span class="num">' + esc(d ? fmtDay(d) + ' ' + fmtTime(d) : '') + (c ? '　' + esc(c.name) + ' 様' : '') + '</span></div>' +
+      '<p style="margin:12px 0 0;font-size:14px;line-height:1.8">消すと、議事録の一覧やお客様のページに出なくなります。</p>' +
+      '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-close>やめる</button><button type="button" class="fps-btn is-main" id="fps-md-go">消す</button></div>', function (el) {
+      $('[data-close]', el).addEventListener('click', closeModal);
+      $('#fps-md-go', el).addEventListener('click', function () {
+        var btn = this; btn.disabled = true; btn.textContent = '消しています…';
+        api.deleteMinute({
+          cid: cid, keys: tombKeys(r), when: d ? d.getTime() : 0, who: cid ? '' : whoOf(r), title: mTitle(r),
+          ids: [r._fsMeetingDocId, r._fsDocId].filter(Boolean), bookingTs: r.bookingTs || '', zoomMeetingId: r.zoomMeetingId || ''
+        }).then(function (t) {
+          tombSet(tomb.list.concat([t]));
+          if (cid && cache[cid]) { stash[cid] = null; stashPut(cid, cache[cid]); }
+          try { saveSnap(); } catch (_) {}
+          closeModal(); st.hl = '';
+          if (cid) go('customer', cid, 'minutes'); else go('minutes');
+          toast('議事録を消しました', 12000, { label: '元に戻す', fn: function () { undoDelMinute(t, c); } });
+        }).catch(function (err) { btn.disabled = false; btn.textContent = '消す'; toast('消せませんでした：' + ((err && err.message) || err), 5000); });
+      });
+    }, 'oh');
+  }
+  function undoDelMinute(t, c) {
+    toast('元に戻しています…', 8000);
+    api.restoreMinute(t).then(function () {
+      tombSet(tomb.list.filter(function (x) { return x.id !== t.id; }));
+      var done = function () { toast('議事録を元に戻しました'); if (!$('.fps-modal-bg')) render(); };
+      if (c) { var id = fsId(c); delete cache[id]; delete loading[id]; stash[id] = null; try { localStorage.removeItem(stashKey(id)); } catch (_) {} loadMinutes(c, true).then(done, done); }
+      else done();
+    }).catch(function (err) { toast('元に戻せませんでした：' + ((err && err.message) || err), 5000); });
+  }
+
   function refreshSoon() {
     try { if (window.__fpJobs && window.__fpJobs.fetchAllJobs) window.__fpJobs.fetchAllJobs().then(function () { if (!$('.fps-modal-bg')) render(); }); } catch (_) {}
   }
@@ -2371,10 +2601,11 @@
     if (t.closest('#fps-menu-btn')) { menu.classList.toggle('open'); return; }
     if (menu && menu.classList.contains('open') && !t.closest('#fps-menu')) menu.classList.remove('open');
 
-    var el = t.closest('[data-go],[data-open-client],[data-open-minute],[data-act],[data-tab],[data-copy],[data-contract],[data-report]');
+    var el = t.closest('[data-go],[data-open-client],[data-open-minute],[data-act],[data-tab],[data-copy],[data-contract],[data-report],[data-cf]');
     if (!el) return;
+    if (el.hasAttribute('data-cf')) { st.cf = el.dataset.cf || ''; return render(); }
     if (el.dataset.go) { e.preventDefault(); if (el.dataset.go !== 'customers') st.q = ''; return go(el.dataset.go); }
-    if (el.dataset.openClient) { e.preventDefault(); st.mq = ''; return go('customer', el.dataset.openClient); }
+    if (el.dataset.openClient) { e.preventDefault(); st.mq = ''; st.hl = el.dataset.hl || ''; return go('customer', el.dataset.openClient, el.dataset.tabTo || ''); }
     if (el.hasAttribute('data-open-minute')) { return go('minute', el.dataset.openMinute || '_', el.dataset.mid); }
     if (el.dataset.tab) { e.preventDefault(); return go('customer', st.cid, el.dataset.tab === 'hub' ? '' : el.dataset.tab); }
     if (el.dataset.copy) { copyText(el.dataset.copy).then(function (ok) { toast(ok ? 'コピーしました' : 'コピーできませんでした'); }); return; }
@@ -2410,6 +2641,7 @@
       case 'edit-client': return c ? clientForm(c) : null;
       case 'tree-zoom': return c ? modal('<h2>' + esc(c.name) + ' 様の家系図</h2>' + familyTreeHtml(c, true) + '<div class="fps-actions"><button type="button" class="fps-btn is-quiet" data-x2>とじる</button></div>', function (el) { $('[data-x2]', el).addEventListener('click', closeModal); }) : null;
       case 'slot': var sc = el.dataset.id ? findClient(el.dataset.id) : c; return sc ? slotModal(sc) : null;
+      case 'labels': return c ? labelForm(c) : null;
       case 'toggle-transcript': st.showTranscript = !st.showTranscript; return render();
       case 'copy-minute': {
         var r = findMinute(c, st.mid); if (!r) return;
@@ -2419,6 +2651,7 @@
         return copyText(text).then(function (ok) { toast(ok ? '要点をコピーしました' : 'コピーできませんでした'); });
       }
       case 'edit-minute': { var r2 = findMinute(c, st.mid); return r2 ? editMinute(r2, c || clientOfMinute(r2)) : null; }
+      case 'del-minute': { var r3 = findMinute(c, st.mid); return r3 ? delMinute(r3, c || clientOfMinute(r3)) : null; }
       case 'classic': return setEnabled(false);
       case 'account': return window.FP_NATIVE ? location.assign('/account.html') : window.open('/account.html', '_blank', 'noopener');
       case 'manual': return window.FP_NATIVE ? location.assign('/manual.html') : window.open('/manual.html', '_blank', 'noopener');
@@ -2475,6 +2708,7 @@
     applyHash();
     setTimeout(function () { if (mounted && !$('.fps-modal-bg')) render(); }, 9200);
     api.tenantFlag().then(function (f) { if (f && f.name && !st.office) { st.office = f.name; render(); } });
+    tombTries = 0; loadTombs();
     refreshSoon();
     setTimeout(warmUp, 1200);
     tick = setInterval(function () {

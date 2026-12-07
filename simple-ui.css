@@ -791,7 +791,7 @@ html.fps-on body .shell, html.fps-on body #mbFab, html.fps-on body #mbPanel { di
 /* slot-edit 20261207 */
 /* 決めた予定を直す入口（ホームのサイドバー）: 今日の予定は文字のボタン、この先の予定は行の右に「変更」 */
 :is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-chg { grid-column: 1 / -1; justify-self: start; background: none; border: none; padding: 4px 0; min-height: 32px; font: inherit; font-size: 13px; font-weight: 700; color: var(--fps-red-text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-chg.is-box { grid-column: auto; flex: none; text-decoration: none; background: var(--fps-soft); border-radius: 8px; padding: 0 12px; min-height: 36px; color: var(--fps-ink); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-chg.is-box { grid-column: auto; flex: none; text-decoration: none; background: var(--fps-soft); border-radius: 8px; padding: 0 10px; min-height: 36px; color: var(--fps-ink); font-size: 12px; white-space: nowrap; }
 :is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-crow { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--fps-line); }
 :is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-crow:last-child { border-bottom: none; }
 :is(#fps-root, #fps-modal-root, #fps-toast) .fps-hs-crow .fps-mrow { flex: 1; min-width: 0; border-bottom: none; }
@@ -840,3 +840,37 @@ html.fps-on body .shell, html.fps-on body #mbFab, html.fps-on body #mbPanel { di
   :is(#fps-root, #fps-modal-root, #fps-toast) .fps-tree-scroll:not(.is-big) .fps-tc { width: 118px; padding: 8px 9px 10px; }
 }
 :is(#fps-root, #fps-modal-root, #fps-toast) .fps-tree-hint { margin: 10px 2px 0; font-size: 13px; line-height: 1.7; color: var(--fps-sub); }
+
+/* customer-tags 20261207 */
+/* お客様のタグ（自分で付ける札・角は少しだけ丸い四角）と、一覧のしぼりこみ */
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-lab { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 8px; border: 1.5px solid var(--fps-line); background: var(--fps-surface); color: var(--fps-ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-lab.on { background: var(--fps-red); border-color: var(--fps-red); color: #fff; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-lab.is-s { min-height: 24px; padding: 0 9px; border-radius: 6px; border: 1px solid #E7C9BF; background: #FFF3EF; color: var(--fps-red-text); font-size: 12px; cursor: default; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-lab.is-add { min-height: 30px; padding: 0 10px; border-style: dashed; color: var(--fps-sub); font-size: 12px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-labs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-ctags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-chip.new { background: #FFE9E3; color: var(--fps-red-text); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-fbar { display: flex; flex-wrap: wrap; gap: 8px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-fchip { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; border-radius: 8px; border: 1.5px solid var(--fps-line); background: var(--fps-surface); color: var(--fps-ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-fchip em { font-style: normal; font-size: 12px; color: var(--fps-sub); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-fchip.on { background: var(--fps-red); border-color: var(--fps-red); color: #fff; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-fchip.on em { color: #fff; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-tagbox { border-top: 1px solid var(--fps-line); padding-top: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-tagbox > b { font-size: 14px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-tagbox-l { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-tagbox.is-phone { border-top: none; padding-top: 0; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-tl-card.is-hl { box-shadow: 0 0 0 3px var(--fps-red); }
+@media (max-width: 760px) {
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-fbar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+  :is(#fps-root, #fps-modal-root, #fps-toast) .fps-fchip { flex: none; min-height: 40px; }
+}
+/* minute-delete 20261207 */
+/* 議事録を消す：入口は目立たせない文字のボタン。たしかめる画面には、どの議事録かを出す */
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-delbtn { align-self: center; background: none; border: none; padding: 6px 8px; min-height: 44px; font: inherit; font-size: 13px; font-weight: 700; color: var(--fps-sub); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; box-shadow: none; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-delbtn:hover { color: var(--fps-red-text); }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-delbox { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--fps-soft); display: flex; flex-direction: column; gap: 4px; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-delbox b { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+:is(#fps-root, #fps-modal-root, #fps-toast) .fps-delbox span { font-size: 13px; color: var(--fps-sub); }
+#fps-toast.has-act { left: 16px; right: 16px; transform: none; width: fit-content; max-width: calc(100% - 32px); margin-inline: auto; padding-right: 8px !important; }
+#fps-toast.has-act > span { white-space: nowrap; }
+#fps-toast .fps-linkbtn { flex: none; margin-left: 4px; min-height: 40px; padding: 4px 8px; white-space: nowrap; }
